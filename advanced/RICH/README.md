@@ -96,7 +96,7 @@ generator = RICHGunGenerator(particles = ["pi+", "kaon+"], pmin = 5GeV, pmax = 3
    photons tracked by Geant4 (`data.offload = false`), so the script runs both modes and compares
    them.
 
-The tracer gets the geometry from [Geom4hep.jl](https://github.com/peremato/Geom4hep), a geometry
+The tracer gets the geometry from [Geom4hep.jl](https://github.com/JuliaHEP/Geom4hep.jl), a geometry
 package written in Julia. After the initialization of the application, `exportGDML()` writes the
 Geant4 geometry to a GDML file with the Geant4 GDML writer, and Geom4hep reads it and builds a flat
 geometry model, which provides the navigation: the volume of a point, the distance to the next
@@ -109,9 +109,6 @@ boundary and the normal of a surface. The tracer adds:
   photodetectors.
 
 Nothing in the tracer is specific to this detector, so it can be used with other geometries.
-Geom4hep is not yet registered: add it with
-`julia --project=. -e 'using Pkg; Pkg.add(url="https://github.com/peremato/Geom4hep.git")'`.
-For the same reason the offload examples are not run by the tests nor included in the documentation.
 
 When the same Geant4-generated photons are tracked by Geant4 and propagated with the tracer, the
 expected numbers of hits agree within 0.1% (50 879 and 50 866 for 1500 events, with the

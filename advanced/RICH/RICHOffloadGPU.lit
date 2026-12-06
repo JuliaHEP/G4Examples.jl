@@ -5,15 +5,9 @@
 # GPU. [RICHTracerGPU.jl](@ref) runs the propagator of [RICHTracer.jl](@ref) in a
 # [KernelAbstractions.jl](https://github.com/JuliaGPU/KernelAbstractions.jl) kernel, with one GPU
 # thread per photon: the same code, including the navigation in the geometry with
-# [Geom4hep.jl](https://github.com/peremato/Geom4hep), runs on the CPU and on the GPU. The kernel runs
+# [Geom4hep.jl](https://github.com/JuliaHEP/Geom4hep.jl), runs on the CPU and on the GPU. The kernel runs
 # on Apple GPUs (Metal.jl), NVIDIA GPUs (CUDA.jl) and AMD GPUs (AMDGPU.jl); on the CPU the photons are
 # propagated with Julia threads.
-#
-#md # !!! note "Geom4hep"
-#md #     Geom4hep is not yet a registered package. Add it to the environment with
-#md #     `julia --project=. -e 'using Pkg; Pkg.add(url="https://github.com/peremato/Geom4hep.git")'`.
-#nb # Geom4hep is not yet a registered package. Add it to the environment with
-#nb # `julia --project=. -e 'using Pkg; Pkg.add(url="https://github.com/peremato/Geom4hep.git")'`.
 #
 # A GPU needs many photons at once to be efficient: launching a kernel and copying the data costs
 # some tens of microseconds, about the time the CPU needs to propagate the few hundred photons of

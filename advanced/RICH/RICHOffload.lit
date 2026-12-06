@@ -10,17 +10,11 @@
 # In this example the external propagator is a simple ray tracer written in Julia
 # ([RICHTracer.jl](@ref)). It implements the same optical physics as Geant4 (absorption, Rayleigh
 # scattering, Fresnel refraction and reflection, and the mirror reflectivity), and gets the geometry
-# from [Geom4hep.jl](https://github.com/peremato/Geom4hep), a geometry package written in Julia:
+# from [Geom4hep.jl](https://github.com/JuliaHEP/Geom4hep.jl), a geometry package written in Julia:
 # Geant4 exports its geometry to a GDML file, which Geom4hep reads and uses to navigate the photons
 # (in which volume is a point, the distance to the next boundary, the normal of a surface). The
 # propagator does not call Geant4, and the photons are independent of each other, so it could run on
 # several threads or on a GPU.
-#
-#md # !!! note "Geom4hep"
-#md #     Geom4hep is not yet a registered package. Add it to the environment with
-#md #     `julia --project=. -e 'using Pkg; Pkg.add(url="https://github.com/peremato/Geom4hep.git")'`.
-#nb # Geom4hep is not yet a registered package. Add it to the environment with
-#nb # `julia --project=. -e 'using Pkg; Pkg.add(url="https://github.com/peremato/Geom4hep.git")'`.
 #
 # The example shows:
 # - collecting the optical photons in the **stacking action**, and killing them with `fKill`
