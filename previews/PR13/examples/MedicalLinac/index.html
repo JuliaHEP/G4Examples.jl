@@ -77,7 +77,7 @@ stackaction(track::G4Track, ::G4JLApplication) = z(GetMomentumDirection(track)) 
                         physics_type = MedicalLinacPhysics,           ## what physics list to instantiate
                         stepaction_method = stepaction,               ## step action method
                         stackaction_method = stackaction,             ## stacking action method
-                        scorers = [mesh])                             ## list of scorers</code></pre><pre><code class="nohighlight hljs">Geant4.G4JLApplication{Main.var&quot;##142&quot;.MedicalLinacDetector, Geant4.G4JLNoData}(Geant4.G4MTRunManagerAllocated(Ptr{Nothing}(0x0000000027b31d60)), Main.var&quot;##142&quot;.MedicalLinacDetector
+                        scorers = [mesh])                             ## list of scorers</code></pre><pre><code class="nohighlight hljs">Geant4.G4JLApplication{Main.var&quot;##142&quot;.MedicalLinacDetector, Geant4.G4JLNoData}(Geant4.G4MTRunManagerAllocated(Ptr{Nothing}(0x0000000027c1ec10)), Main.var&quot;##142&quot;.MedicalLinacDetector
   fieldSide: Float64 100.0
   sourceToSkinDistance: Float64 900.0
   phantomSide: Float64 255.0
@@ -134,35 +134,16 @@ sideview!(s2, -920mm, 260mm, distance=0.38)
 rowsize!(fig.layout, 1, Relative(0.62))</code></pre><p><img src="../MedicalLinac-20.png" alt/></p><h2 id="Run-the-Simulation"><a class="docs-heading-anchor" href="#Run-the-Simulation">Run the Simulation</a><a id="Run-the-Simulation-1"></a><a class="docs-heading-anchor-permalink" href="#Run-the-Simulation" title="Permalink"></a></h2><p>100000 electrons take about one minute with 8 threads. Increase <code>nevents</code> for smoother curves.</p><pre><code class="language-julia hljs">nevents = 100_000
 ui`/run/printProgress 20000`
 @time beamOn(app, nevents)</code></pre><pre><code class="nohighlight hljs">### Run 0 starts.
-G4WT2 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
-G4WT4 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
-G4WT4 &gt; G4ScoringManager has 1 scoring meshes.
-G4WT4 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
-G4WT2 &gt; G4ScoringManager has 1 scoring meshes.
-G4WT4 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
-G4WT2 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
-G4WT4 &gt;  # of segments: (51, 51, 51)
-G4WT2 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
-G4WT4 &gt;  displacement: (0, 0, 13) [cm]
-G4WT2 &gt;  # of segments: (51, 51, 51)
-G4WT4 &gt;  registered primitve scorers : 
-G4WT4 &gt;    0  dDep
 G4WT0 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
-G4WT6 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
+G4WT3 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
 G4WT0 &gt; G4ScoringManager has 1 scoring meshes.
 G4WT0 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
 G4WT0 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
 G4WT0 &gt;  # of segments: (51, 51, 51)
-G4WT6 &gt; G4ScoringManager has 1 scoring meshes.
-G4WT6 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
 G4WT0 &gt;  displacement: (0, 0, 13) [cm]
 G4WT0 &gt;  registered primitve scorers : 
-G4WT2 &gt;  displacement: (0, 0, 13) [cm]
-G4WT2 &gt;  registered primitve scorers : 
 G4WT0 &gt;    0  dDep
-G4WT6 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
 G4WT1 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
-G4WT5 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
 G4WT1 &gt; G4ScoringManager has 1 scoring meshes.
 G4WT1 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
 G4WT1 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
@@ -170,6 +151,7 @@ G4WT1 &gt;  # of segments: (51, 51, 51)
 G4WT1 &gt;  displacement: (0, 0, 13) [cm]
 G4WT1 &gt;  registered primitve scorers : 
 G4WT1 &gt;    0  dDep
+G4WT5 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
 G4WT5 &gt; G4ScoringManager has 1 scoring meshes.
 G4WT5 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
 G4WT5 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
@@ -177,41 +159,59 @@ G4WT5 &gt;  # of segments: (51, 51, 51)
 G4WT5 &gt;  displacement: (0, 0, 13) [cm]
 G4WT5 &gt;  registered primitve scorers : 
 G4WT5 &gt;    0  dDep
-G4WT2 &gt;    0  dDep
+G4WT4 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
+G4WT4 &gt; G4ScoringManager has 1 scoring meshes.
+G4WT4 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
+G4WT4 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
+G4WT4 &gt;  # of segments: (51, 51, 51)
+G4WT4 &gt;  displacement: (0, 0, 13) [cm]
+G4WT4 &gt;  registered primitve scorers : 
+G4WT4 &gt;    0  dDep
+G4WT7 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
+G4WT3 &gt; G4ScoringManager has 1 scoring meshes.
+G4WT6 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
+G4WT7 &gt; G4ScoringManager has 1 scoring meshes.
+G4WT7 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
+G4WT7 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
+G4WT6 &gt; G4ScoringManager has 1 scoring meshes.
+G4WT7 &gt;  # of segments: (51, 51, 51)
+G4WT6 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
+G4WT7 &gt;  displacement: (0, 0, 13) [cm]
+G4WT6 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
+G4WT7 &gt;  registered primitve scorers : 
 G4WT6 &gt;  # of segments: (51, 51, 51)
+G4WT7 &gt;    0  dDep
 G4WT6 &gt;  displacement: (0, 0, 13) [cm]
 G4WT6 &gt;  registered primitve scorers : 
 G4WT6 &gt;    0  dDep
-G4WT3 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
-G4WT3 &gt; G4ScoringManager has 1 scoring meshes.
+G4WT2 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
 G4WT3 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
 G4WT3 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
 G4WT3 &gt;  # of segments: (51, 51, 51)
 G4WT3 &gt;  displacement: (0, 0, 13) [cm]
 G4WT3 &gt;  registered primitve scorers : 
 G4WT3 &gt;    0  dDep
-G4WT7 &gt; .... G4ScoringMessenger::MeshBinCommand - G4ScoringBox
-G4WT7 &gt; G4ScoringManager has 1 scoring meshes.
-G4WT7 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
-G4WT7 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
-G4WT7 &gt;  # of segments: (51, 51, 51)
-G4WT7 &gt;  displacement: (0, 0, 13) [cm]
-G4WT7 &gt;  registered primitve scorers : 
-G4WT7 &gt;    0  dDep
-G4WT3 &gt; ### Run 0 starts on worker thread 3.
-G4WT6 &gt; ### Run 0 starts on worker thread 6.
+G4WT2 &gt; G4ScoringManager has 1 scoring meshes.
+G4WT2 &gt; G4ScoringBox : boxMesh_1 --- Shape: Box mesh
+G4WT2 &gt;  Size (x, y, z): (12.75, 12.75, 12.75) [cm]
+G4WT2 &gt;  # of segments: (51, 51, 51)
+G4WT2 &gt;  displacement: (0, 0, 13) [cm]
+G4WT2 &gt;  registered primitve scorers : 
+G4WT2 &gt;    0  dDep
 G4WT0 &gt; ### Run 0 starts on worker thread 0.
+G4WT4 &gt; ### Run 0 starts on worker thread 4.
+G4WT0 &gt; --&gt; Event 0 starts with initial seeds (13049039,61775110).
+G4WT1 &gt; ### Run 0 starts on worker thread 1.
+G4WT7 &gt; ### Run 0 starts on worker thread 7.
+G4WT3 &gt; ### Run 0 starts on worker thread 3.
 G4WT2 &gt; ### Run 0 starts on worker thread 2.
 G4WT5 &gt; ### Run 0 starts on worker thread 5.
-G4WT6 &gt; --&gt; Event 0 starts with initial seeds (13049039,61775110).
-G4WT7 &gt; ### Run 0 starts on worker thread 7.
-G4WT4 &gt; ### Run 0 starts on worker thread 4.
-G4WT1 &gt; ### Run 0 starts on worker thread 1.
-G4WT1 &gt; --&gt; Event 20000 starts with initial seeds (89862531,9432512).
-G4WT4 &gt; --&gt; Event 40000 starts with initial seeds (62524855,6702582).
-G4WT1 &gt; --&gt; Event 60000 starts with initial seeds (55745160,63940167).
-G4WT6 &gt; --&gt; Event 80000 starts with initial seeds (7307034,97028274).
-178.303906 seconds (272.73 M allocations: 4.074 GiB, 0.54% gc time, 0.54% compilation time: &lt;1% of which was recompilation)
+G4WT6 &gt; ### Run 0 starts on worker thread 6.
+G4WT0 &gt; --&gt; Event 20000 starts with initial seeds (89862531,9432512).
+G4WT5 &gt; --&gt; Event 40000 starts with initial seeds (62524855,6702582).
+G4WT0 &gt; --&gt; Event 60000 starts with initial seeds (55745160,63940167).
+G4WT0 &gt; --&gt; Event 80000 starts with initial seeds (7307034,97028274).
+124.745942 seconds (269.85 M allocations: 4.031 GiB, 0.64% gc time, 0.72% compilation time: &lt;1% of which was recompilation)
 </code></pre><h2 id="Results"><a class="docs-heading-anchor" href="#Results">Results</a><a id="Results-1"></a><a class="docs-heading-anchor-permalink" href="#Results" title="Permalink"></a></h2><p>The dose in each voxel (in Gy), with the coordinates of the centres of the voxels. The depth is measured from the phantom surface (z = 0).</p><pre><code class="language-julia hljs">dose, _, _ = mesh.dDep
 nb = mesh.bins[1]
 centers = range(-127.5mm + 2.5mm, 127.5mm - 2.5mm, length=nb)
@@ -240,4 +240,4 @@ vlines!(ax, [-5, 5], color=:gray, linestyle=:dash)
 axislegend(ax, position=:rt)</code></pre><p><img src="../MedicalLinac-28.png" alt/></p><h3 id="Dose-map"><a class="docs-heading-anchor" href="#Dose-map">Dose map</a><a id="Dose-map-1"></a><a class="docs-heading-anchor-permalink" href="#Dose-map" title="Permalink"></a></h3><p>The dose in the central plane (y = 0) of the phantom, as a percentage of the maximum on the axis.</p><pre><code class="language-julia hljs">fig = Figure(size=(800, 650))
 ax = Axis(fig[1,1], xlabel=&quot;x [cm]&quot;, ylabel=&quot;Depth [cm]&quot;, title=&quot;Dose in the plane y = 0&quot;, yreversed=true, aspect=DataAspect())
 hm = heatmap!(ax, centers/cm, depths/cm, 100 * dose[:, c, :] / norm, colormap=:jet, colorrange=(0, 110))
-Colorbar(fig[1,2], hm, label=&quot;Dose [%]&quot;)</code></pre><p><img src="../MedicalLinac-30.png" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../HBC30/">« CERN Liquid Hydrogen Bubble Chamber</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Sunday 6 December 2026 21:15">Sunday 6 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+Colorbar(fig[1,2], hm, label=&quot;Dose [%]&quot;)</code></pre><p><img src="../MedicalLinac-30.png" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../HBC30/">« CERN Liquid Hydrogen Bubble Chamber</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Monday 7 December 2026 17:56">Monday 7 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
