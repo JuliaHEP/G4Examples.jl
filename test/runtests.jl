@@ -43,6 +43,7 @@ end
     @test run_example("advanced/RICH/RICH.jl") == 0
     @test run_example("advanced/RICH/RICHOffload.jl") == 0
     @test run_example("advanced/RICH/RICHOffloadGPU.jl") == 0
+    @test run_example("advanced/RICH/LHCbRich1.jl") == 0
     @test run_example("advanced/XrayTES/XrayTES.jl") == 0
     @test run_example("advanced/MedicalLinac/MedicalLinac.jl") == 0
 end

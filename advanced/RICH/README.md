@@ -164,6 +164,49 @@ Run it with several threads:
 julia --project=. -t auto advanced/RICH/RICHOffloadGPU.jl
 ```
 
+## The real LHCb RICH1 detector
+
+`LHCbRich1.lit` does the same simulation with the geometry of the upgraded LHCb RICH1. It reads
+it from the GDML description of the full LHCb detector (`LHCb_Upgrade_fullLHCb.gdml`, 42 MB),
+which is downloaded from the Geant4.jl repository into the temporary directory.
+
+- **Geometry**: Geant4 reads the GDML file, and the logical volume `lvRich1Master`, with its
+  17 848 daughter placements, is placed in an air box at z = 1.5 m (as in LHCb). It has a single
+  radiator, C₄F₁₀ gas. Each half has two spherical carbon-fibre mirrors (R = 3.65 m) and eight
+  flat glass mirrors, which send the light to 960 MaPMTs behind a quartz window.
+- **Optical properties**: the refractive indices, absorption lengths and mirror reflectivities all
+  come from the GDML file. The LHCb simulation uses its own boundary process. The standard
+  `G4OpBoundaryProcess` would absorb every photon at the dielectric-dielectric surfaces (quartz
+  windows and photocathodes), because their REFLECTIVITY is 0. The example therefore removes
+  these properties from a copy of the file. The quantum efficiency of the photocathodes is not in
+  the file, so the example uses an approximate super-bialkali curve with a peak of 35% at 350 nm.
+- **Detection**: a photon is detected when it enters the volume `lvRichPMTPhCathode`, with a
+  probability equal to the quantum efficiency.
+- **Geant4 only**: everything uses the Geant4 geometry. The mirror parameters (centres of
+  curvature, radii and positions) are found by walking the Geant4 volume tree and reading the
+  `G4Sphere` parameters. The path of the primary track in the gas is accumulated in the stepping
+  action, and its middle is used as the emission point. The drawings use the Makie extension of
+  Geant4.jl, with `G4VisAttributes` that hide everything except the optical elements.
+- **Reconstruction**: each hit is first reflected by the plane of a flat mirror. The reflection
+  point on the spherical mirror is then found by the same bisection as in `RICH.lit`. Each flat
+  mirror of the half is tried, and the reconstruction keeps the one whose plane is crossed
+  closest to the mirror's centre.
+
+The example uses π⁺, K⁺ and p between 2 and 100 GeV/c with polar angles between 30 and
+250 mrad. In 1000 events, a track above threshold gives about 44 detected photons. The single
+photon resolution is 0.75 mrad. With the Monte Carlo truth it can be separated into two parts:
+
+- the emission: 0.60 mrad, from chromatic dispersion and multiple scattering;
+- the reconstruction: 0.45 mrad, from the unknown emission point and mirror aberrations.
+
+Pions, kaons and protons are separated from their thresholds up to several tens of GeV/c. The
+run takes about 7 s for 1000 events. Reading the GDML file and initializing Geant4 take about
+20 s.
+
+```sh
+julia --project=. advanced/RICH/LHCbRich1.jl
+```
+
 ## Simplifications
 
 - One particle per event, and no magnetic field.
@@ -189,6 +232,7 @@ julia --project=. -t auto advanced/RICH/RICHOffloadGPU.jl
 - `RICHTracerGPU.jl`: kernel, random number generator and batch transfer to run the propagator on a
   GPU (module `RICHGPU`)
 - `Schematic-RICH-detector.png`: schematic of the detector
+- `LHCbRich1.lit`, `LHCbRich1.jl`, `LHCbRich1.ipynb`: the simulation with the real LHCb RICH1 geometry read from GDML
 
 After you edit `RICH.lit`, regenerate the script and the notebook:
 
