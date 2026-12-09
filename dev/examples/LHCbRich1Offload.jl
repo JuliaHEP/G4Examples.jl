@@ -141,10 +141,6 @@ if T == Float64 && !(@isdefined(CUDA) && gpu isa CUDABackend)
 end
 @printf "GPU: %s, precision: %s, Julia threads: %d\n" something(gpu, "none") T Threads.nthreads()
 
-import Geom4hep
-T == Float32 && !isdefined(Geom4hep, :recenter) &&
-    @warn "This version of Geom4hep is not precise in Float32 for the large spheres of the RICH1 mirrors: update it"
-
 mutable struct RICHSimData <: G4JLSimulationData
     mode::Symbol
     tracer::Union{Nothing, OpticalTracer}
@@ -283,7 +279,7 @@ isnothing(gpu) || (data.gputracer = todevice(gpu, buildTracer(T)))
 modes = [:geant4, :offload]
 Threads.nthreads() > 1 && push!(modes, :threads)
 isnothing(gpu) || push!(modes, :gpu)
-nevents = 10000
+nevents = 500
 results = Dict{Symbol, NamedTuple}()
 for mode in modes
     data.mode = mode
