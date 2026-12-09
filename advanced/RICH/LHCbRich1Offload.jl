@@ -2,6 +2,12 @@ using Geant4
 using Geant4.SystemOfUnits
 using Geant4.PhysicalConstants
 using GeometryBasics, Printf, Downloads
+using KernelAbstractions
+if Sys.isapple()
+    using Metal
+else
+    using CUDA
+end
 
 url = "https://raw.githubusercontent.com/JuliaHEP/Geant4.jl/master/docs/src/examples/LHCb_Upgrade_fullLHCb.gdml"
 lhcbfile = joinpath(tempdir(), "LHCb_Upgrade_fullLHCb.gdml")
@@ -118,25 +124,53 @@ function RICHGunGenerator(; particles=["pi+", "kaon+", "proton"], pmin=2GeV, pma
 end
 
 include(joinpath(@__DIR__, "RICHTracer.jl"))
+include(joinpath(@__DIR__, "RICHTracerGPU.jl"))
+using .RICHGPU
+
+gpu = if @isdefined(CUDA) && CUDA.functional()
+    CUDABackend()
+elseif @isdefined(Metal) && Metal.functional()
+    MetalBackend()
+else
+    nothing
+end
+T = get(ENV, "RICH_GPU_PRECISION", "Float32") == "Float64" ? Float64 : Float32
+if T == Float64 && !(@isdefined(CUDA) && gpu isa CUDABackend)
+    @warn "Float64 is only supported on NVIDIA GPUs: using Float32"
+    T = Float32
+end
+@printf "GPU: %s, precision: %s, Julia threads: %d\n" something(gpu, "none") T Threads.nthreads()
+
+import Geom4hep
+T == Float32 && !isdefined(Geom4hep, :recenter) &&
+    @warn "This version of Geom4hep is not precise in Float32 for the large spheres of the RICH1 mirrors: update it"
 
 mutable struct RICHSimData <: G4JLSimulationData
     mode::Symbol
     tracer::Union{Nothing, OpticalTracer}
+    gputracer::Any                                 ## the tracer on the GPU (if there is one)
+    backend::Any                                   ## the KernelAbstractions backend of the GPU
+    batchSize::Int                                 ## number of events per offload to the GPU
     opticalphoton::CxxPtr{G4ParticleDefinition}
     photocathode::CxxPtr{G4LogicalVolume}
     optphotons::Vector{OpticalPhoton}              ## photons of the event, in offload modes
+    pending::Vector{OpticalPhoton}                 ## photons of the current batch, in the GPU mode
+    nEvents::Int                                   ## events of the run
+    nBatches::Int                                  ## batches offloaded to the GPU in the run
     nGenerated::Int                                ## optical photons generated in the run
     nDetected::Int                                 ## optical photons detected in the run
     offloadTime::Float64                           ## time spent in the propagator
-    RICHSimData() = new(:geant4, nothing, CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL),
-                        OpticalPhoton[], 0, 0, 0.)
+    RICHSimData(; backend=nothing, batchSize=100) =
+        new(:geant4, nothing, nothing, backend, batchSize, CxxPtr{G4ParticleDefinition}(C_NULL),
+            CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.)
 end
 
 function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.opticalphoton = FindParticle("opticalphoton")
     data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRichPMTPhCathode", false)
-    data.nGenerated, data.nDetected, data.offloadTime = 0, 0, 0.
+    data.nEvents, data.nBatches, data.nGenerated, data.nDetected, data.offloadTime = 0, 0, 0, 0, 0.
+    empty!(data.pending)
     return
 end
 
@@ -166,7 +200,7 @@ function stepaction(step::G4Step, app::G4JLApplication)::Nothing
     return
 end
 
-function offload(tracer::OpticalTracer, photons::Vector{OpticalPhoton}; threaded=false)
+function propagatePhotons(tracer::OpticalTracer, photons::Vector{OpticalPhoton}; threaded=false)
     reached = Vector{Bool}(undef, length(photons))
     if threaded
         chunks = Iterators.partition(eachindex(photons), max(1, cld(length(photons), Threads.nthreads())))
@@ -183,6 +217,18 @@ function offload(tracer::OpticalTracer, photons::Vector{OpticalPhoton}; threaded
     return count(i -> reached[i] && rand() < quantumEfficiency(photons[i].energy), eachindex(photons))
 end
 
+function propagatePhotons(backend, tracer::OpticalTracer{T}, photons::Vector{OpticalPhoton}) where T
+    hits = offload(backend, tracer, [PhotonState{T}(p) for p in photons])
+    return count(i -> hits[i].detected && rand() < quantumEfficiency(photons[i].energy), eachindex(photons))
+end
+function flush!(data::RICHSimData)
+    isempty(data.pending) && return
+    data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.backend, data.gputracer, data.pending)
+    data.nBatches += 1
+    empty!(data.pending)
+    return
+end
+
 function beginevent(evt::G4Event, app::G4JLApplication)::Nothing
     empty!(getSIMdata(app).optphotons)
     return
@@ -190,13 +236,24 @@ end
 
 function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
-    data.mode == :geant4 && return
-    data.offloadTime += @elapsed data.nDetected += offload(data.tracer, data.optphotons; threaded = data.mode == :threads)
+    data.nEvents += 1
+    if data.mode == :gpu
+        append!(data.pending, data.optphotons)
+        data.nEvents % data.batchSize == 0 && flush!(data)
+    elseif data.mode != :geant4
+        data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.tracer, data.optphotons; threaded = data.mode == :threads)
+    end
+    return
+end
+
+function endrun(run::G4Run, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    data.mode == :gpu && flush!(data)
     return
 end
 
 app = G4JLApplication(; detector = Rich1Detector(worldPV),
-                        simdata = RICHSimData(),
+                        simdata = RICHSimData(backend = gpu),
                         generator = RICHGunGenerator(),
                         nthreads = 0,
                         physics_type = Rich1Physics,
@@ -204,7 +261,8 @@ app = G4JLApplication(; detector = Rich1Detector(worldPV),
                         stepaction_method = stepaction,
                         begineventaction_method = beginevent,
                         endeventaction_method = endevent,
-                        beginrunaction_method = beginrun
+                        beginrunaction_method = beginrun,
+                        endrunaction_method = endrun
                       );
 
 configure(app)
@@ -213,21 +271,26 @@ initialize(app)
 data = getSIMdata(app)
 exported = exportGDML()
 present(name) = occursin("name=\"$name\"", read(exported, String))
-data.tracer = OpticalTracer{Float64}(exported;
-                  optics = filter(p -> present(p.first), optics),
-                  energies = range(1.5eV, 7.5eV, length=241),
-                  mirrors = filter(p -> present(p.first), mirrors),
-                  detectors = [prefix * "lvRichPMTPhCathode"])
+buildTracer(FT) = OpticalTracer{FT}(exported;
+                      optics = filter(p -> present(p.first), optics),
+                      energies = range(1.5eV, 7.5eV, length=241),
+                      mirrors = filter(p -> present(p.first), mirrors),
+                      detectors = [prefix * "lvRichPMTPhCathode"])
+data.tracer = buildTracer(Float64)
+isnothing(gpu) || (data.gputracer = todevice(gpu, buildTracer(T)))
 @printf "Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n" length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))
 
-modes = Threads.nthreads() > 1 ? (:geant4, :offload, :threads) : (:geant4, :offload)
-nevents = 500
+modes = [:geant4, :offload]
+Threads.nthreads() > 1 && push!(modes, :threads)
+isnothing(gpu) || push!(modes, :gpu)
+nevents = 10000
 results = Dict{Symbol, NamedTuple}()
 for mode in modes
     data.mode = mode
     beamOn(app, 10)
     time = @elapsed beamOn(app, nevents)
     results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime)
+    mode == :gpu && @printf "GPU: %d photons in %d batches\n" data.nGenerated data.nBatches
 end
 
 @printf "%-8s %10s %9s %9s %10s\n" "mode" "generated" "detected" "per event" "detected/generated"
