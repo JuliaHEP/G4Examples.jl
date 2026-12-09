@@ -207,6 +207,41 @@ run takes about 7 s for 1000 events. Reading the GDML file and initializing Gean
 julia --project=. advanced/RICH/LHCbRich1.jl
 ```
 
+### Offloading the optical photons of the LHCb RICH1
+
+`LHCbRich1Offload.lit` runs the LHCb RICH1 simulation with the optical photons offloaded to the
+propagator of `RICHTracer.jl`, as in `RICHOffload.lit`, on one thread or on all the threads. It
+compares the numbers of photons generated and detected, and the time spent, with Geant4 tracking.
+It does not reconstruct the Cherenkov angles.
+
+- The Geant4 geometry is exported to GDML and read by Geom4hep (2750 volumes).
+- The refractive indices and absorption lengths of the 7 optical materials, and the reflectivities
+  of the 20 mirrors, are read from the GDML file of LHCb. The mirrors are the volumes entered
+  through a border surface. Their reflectivity depends on the photon energy, which the tracer now
+  supports.
+- In both modes a photon is detected when it arrives at a photocathode, with the quantum
+  efficiency of the LHCb RICH1 example.
+
+With 500 events, about 220 000 photons are generated. About 7.0% of them are detected with Geant4
+tracking, and about 1% fewer (relative) with the propagator. The remaining difference probably
+comes from the metal surfaces inside the MaPMTs, which reflect photons in Geant4 and absorb them
+in the propagator. On an Apple M2 with 8 threads:
+
+| Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
+|---|---|---|---|---|
+| Geant4 tracking | 3.0 s | 11.8 µs | 1 | 1 |
+| Propagator, 1 thread | 1.9–2.2 s | 7.3–8.2 µs | 1.3–1.6 | 1.4–1.6 |
+| Propagator, 8 threads | 0.7–0.8 s | 2.0–2.2 µs | 3.8–4.1 | 5.4–5.7 |
+
+Geant4 without the optical photons takes 0.3 s. A photon takes much longer than in the simple RICH
+geometry (about 0.6 µs). Most photons are emitted in `lvRich1SubMaster`, a boolean solid with 36
+daughters, and most of the time of a step is spent computing the distance to its boundary with the
+general boolean algorithm of Geom4hep.
+
+```sh
+julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
+```
+
 ## Simplifications
 
 - One particle per event, and no magnetic field.
@@ -233,6 +268,7 @@ julia --project=. advanced/RICH/LHCbRich1.jl
   GPU (module `RICHGPU`)
 - `Schematic-RICH-detector.png`: schematic of the detector
 - `LHCbRich1.lit`, `LHCbRich1.jl`, `LHCbRich1.ipynb`: the simulation with the real LHCb RICH1 geometry read from GDML
+- `LHCbRich1Offload.lit`, `LHCbRich1Offload.jl`, `LHCbRich1Offload.ipynb`: the LHCb RICH1 simulation with the optical photons offloaded to `RICHTracer.jl`
 
 After you edit `RICH.lit`, regenerate the script and the notebook:
 
