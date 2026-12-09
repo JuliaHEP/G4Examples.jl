@@ -8,8 +8,8 @@
 #   properties ABSLENGTH and RAYLEIGH
 # - Fresnel reflection and refraction, including the polarization, at the boundaries between two
 #   materials with a refractive index RINDEX (G4OpBoundaryProcess, polished dielectric_dielectric)
-# - specular reflection with a given reflectivity at the surface of the mirror volumes (polished
-#   dielectric_metal skin surface)
+# - specular reflection with a given reflectivity, constant or function of the photon energy, at the
+#   surface of the mirror volumes (polished dielectric_metal skin surface)
 # - detection when the photon enters a photodetector volume
 # - absorption at the boundary with any other material without refractive index
 # The material properties are tabulated on the energy grid used to build the Geant4 material
@@ -74,14 +74,14 @@ const BIG = 1e30                    # "infinite" length that can be interpolated
 Geometry model, tables of optical properties and surfaces used to propagate the photons. Use
 `Adapt.adapt(backend, tracer)` to move it to a GPU.
 """
-struct OpticalTracer{T<:AbstractFloat, M, A<:AbstractArray{T,3}, S<:AbstractVector{Int8}, R<:AbstractVector{T}}
+struct OpticalTracer{T<:AbstractFloat, M, A<:AbstractArray{T,3}, S<:AbstractVector{Int8}, R<:AbstractMatrix{T}}
     model::M                    ## Geom4hep GeometryModel
     tables::A                   ## tables[i, property, material] on a uniform energy grid
     emin::T                     ## first energy of the grid
     invde::T                    ## 1 / energy step of the grid
     ne::Int32                   ## number of energies
     surface::S                  ## for each volume of the model: NOSURFACE, MIRROR or DETECTOR
-    reflectivity::R             ## for each volume: reflectivity of its surface (mirrors)
+    reflectivity::R             ## reflectivity[i, volume] of the surface of each volume (mirrors)
 end
 Adapt.@adapt_structure OpticalTracer
 
@@ -92,7 +92,8 @@ Build a tracer for the geometry in the GDML file `gdml`, in the floating point t
 - `optics`: for each material name, the optical properties as pairs `"RINDEX" => f`, where `f(E)` is
   a function of the photon energy. The properties used are RINDEX, ABSLENGTH and RAYLEIGH.
 - `energies`: the uniform grid (a range) on which the properties are tabulated
-- `mirrors`: for each name of mirror volume, the reflectivity of its surface
+- `mirrors`: for each name of mirror volume, the reflectivity of its surface, a number or a function
+  of the photon energy
 - `detectors`: the names of the photodetector volumes
 """
 function OpticalTracer{T}(gdml::AbstractString; optics, energies::AbstractRange, mirrors=Dict{String,Float64}(),
@@ -112,7 +113,11 @@ function OpticalTracer{T}(gdml::AbstractString; optics, energies::AbstractRange,
         tables[:, k, m] .= isnothing(f) ? (k == RINDEX ? 0 : BIG) : min.(f.(energies), BIG)
     end
     surface = Int8[l in keys(mirrors) ? MIRROR : l in detectors ? DETECTOR : NOSURFACE for l in labels]
-    reflectivity = T[get(mirrors, l, 0) for l in labels]
+    reflectivity = Matrix{T}(undef, length(energies), length(labels))
+    for (v, l) in enumerate(labels)
+        r = get(mirrors, l, 0)
+        reflectivity[:, v] .= r isa Number ? r : r.(energies)
+    end
     OpticalTracer(model, tables, T(first(energies)), T(1/step(energies)), Int32(length(energies)), surface, reflectivity)
 end
 
@@ -277,7 +282,8 @@ function trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps::Int3
         N = boundarynormal(model, s, ns, p, prev, d)
         if kind == MIRROR
             u, rng = uniform(T, rng)
-            u < @inbounds(tr.reflectivity[ns.volume]) || break
+            r = @inbounds tr.reflectivity[i, ns.volume] * (1 - f) + tr.reflectivity[i + 1, ns.volume] * f
+            u < r || break
             d, pol = d - 2dot(d, N)*N, -pol + 2dot(pol, N)*N
         else
             n2 = property(tr, RINDEX, material_index(model, ns), i, f)
@@ -322,7 +328,7 @@ end
 Optical tracer for the RICH detector, with the geometry in the GDML file `gdml` (see `exportGDML`),
 the optical properties of `richOptics(det)`, the two mirrors and the photodetectors.
 """
-function RICHTracer(det::RICHDetector, gdml::AbstractString; T::Type=Float64)
+function RICHTracer(det, gdml::AbstractString; T::Type=Float64)    ## det::RICHDetector
     OpticalTracer{T}(gdml; optics = richOptics(det),
                      energies = range(first(photonEnergies), last(photonEnergies), length=length(photonEnergies)),
                      mirrors = Dict("MirrorTop" => det.mirrorReflectivity, "MirrorBottom" => det.mirrorReflectivity),
