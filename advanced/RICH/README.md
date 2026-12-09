@@ -210,17 +210,23 @@ julia --project=. advanced/RICH/LHCbRich1.jl
 ### Offloading the optical photons of the LHCb RICH1
 
 `LHCbRich1Offload.lit` runs the LHCb RICH1 simulation with the optical photons offloaded to the
-propagator of `RICHTracer.jl`, as in `RICHOffload.lit`, on one thread or on all the threads. It
-compares the numbers of photons generated and detected, and the time spent, with Geant4 tracking.
-It does not reconstruct the Cherenkov angles.
+propagator of `RICHTracer.jl`, as in `RICHOffload.lit`, on one thread or on all the threads, and
+on a GPU if there is one (an NVIDIA GPU with CUDA, or an Apple GPU with Metal), with the kernel of
+`RICHTracerGPU.jl`. It compares the numbers of photons generated and detected, and the time spent,
+with Geant4 tracking. It does not reconstruct the Cherenkov angles.
 
 - The Geant4 geometry is exported to GDML and read by Geom4hep (2750 volumes).
 - The refractive indices and absorption lengths of the 7 optical materials, and the reflectivities
   of the 20 mirrors, are read from the GDML file of LHCb. The mirrors are the volumes entered
   through a border surface. Their reflectivity depends on the photon energy, which the tracer now
   supports.
-- In both modes a photon is detected when it arrives at a photocathode, with the quantum
+- In all the modes a photon is detected when it arrives at a photocathode, with the quantum
   efficiency of the LHCb RICH1 example.
+- On the GPU the photons of 100 events (about 45 000 photons) are offloaded together, in single
+  precision by default. The flat mirrors of RICH1 are segments of spheres with radii of up to
+  2.7 km, which need a version of Geom4hep that moves their frames close to the segments
+  (`Geom4hep.recenter`, JuliaHEP/Geom4hep.jl#45). With older versions about 7% of the photons are
+  lost in single precision, and the example prints a warning.
 
 With 500 events, about 220 000 photons are generated. About 7.0% of them are detected with Geant4
 tracking, and about 1% fewer (relative) with the propagator. The remaining difference probably
@@ -231,7 +237,32 @@ in the propagator. On an Apple M2 with 8 threads:
 |---|---|---|---|---|
 | Geant4 tracking | 3.0 s | 11.8 µs | 1 | 1 |
 | Propagator, 1 thread | 1.9–2.2 s | 7.3–8.2 µs | 1.3–1.6 | 1.4–1.6 |
-| Propagator, 8 threads | 0.7–0.8 s | 2.0–2.2 µs | 3.8–4.1 | 5.4–5.7 |
+| Propagator, 8 threads | 0.7–0.8 s | 2.0–2.3 µs | 3.3–4.1 | 5.2–5.7 |
+| Propagator, Apple M2 GPU (Float32) | 0.6 s | 1.5 µs | 4.4 | 8.0 |
+
+The time of the GPU includes the conversion of the photons and the copies to and from the GPU. The
+speedup of the run is limited by the rest of the Geant4 simulation.
+
+On a Linux server (lxplus) with an NVIDIA Tesla T4, with 10 000 events (about 4.3 million photons,
+100 batches on the GPU). Ranges over three runs: Float64 with 8 Julia threads, and Float32 with 8
+and with 1 Julia thread:
+
+| Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
+|---|---|---|---|---|
+| Geant4 tracking | 169–172 s | 36.4–37.5 µs | 1 | 1 |
+| Propagator, 1 thread | 82–86 s | 16.7–17.4 µs | 2.0–2.1 | 2.2 |
+| Propagator, 8 threads | 25 s | 3.3–3.4 µs | 6.8 | 11.0–11.2 |
+| Propagator, Tesla T4 GPU (Float64) | 34 s | 5.6 µs | 5.0 | 6.7 |
+| Propagator, Tesla T4 GPU (Float32) | 28–30 s | 4.3–4.5 µs | 5.7–6.1 | 8.0–8.8 |
+
+Geant4 without the optical photons takes 11 s. In Float32 the T4 is about 4 times faster than one
+thread and a bit slower than eight threads; the kernel alone takes about 2.8 µs per photon, the
+rest is the conversion of the photons and the copies. Float64 is only about 1.4 times slower than
+Float32, although the T4 computes 32 times slower in double precision: the kernel is limited by
+the many registers and the large stack per thread of the Geom4hep navigation, which limit the
+occupancy of the GPU, not by the arithmetic. The results on the GPU depend strongly on the GPU
+model. The T4 of an interactive lxplus node is shared with other users, and in some runs the same
+kernel was up to 3 times slower, so timings should be made on a dedicated GPU.
 
 Geant4 without the optical photons takes 0.3 s. A photon takes much longer than in the simple RICH
 geometry (about 0.6 µs). Most photons are emitted in `lvRich1SubMaster`, a boolean solid with 36
@@ -240,6 +271,14 @@ general boolean algorithm of Geom4hep.
 
 ```sh
 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
+```
+
+The GPU is chosen automatically: CUDA on Linux if `CUDA.functional()`, Metal on macOS. On an
+NVIDIA data-centre GPU (A100, H100), which is fast in double precision, the GPU propagator can also
+run in Float64:
+
+```sh
+RICH_GPU_PRECISION=Float64 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
 ```
 
 ## Simplifications
