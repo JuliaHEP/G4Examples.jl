@@ -215,13 +215,6 @@ if T == Float64 && !(@isdefined(CUDA) && gpu isa CUDABackend)
 end
 @printf "GPU: %s, precision: %s, Julia threads: %d\n" something(gpu, "none") T Threads.nthreads()
 
-# The flat mirrors of RICH1 are segments of spheres with radii of up to 2.7 km. In single precision
-# Geom4hep needs to move their frames close to the segments (`Geom4hep.recenter`, done by
-# `close_geometry`); older versions of Geom4hep lose about 7% of the photons in single precision.
-import Geom4hep
-T == Float32 && !isdefined(Geom4hep, :recenter) &&
-    @warn "This version of Geom4hep is not precise in Float32 for the large spheres of the RICH1 mirrors: update it"
-
 # ## Define the Simulation Data
 # The simulation data selects the mode (`:geant4` to track the photons in Geant4, `:offload` to
 # propagate them on one thread, `:threads` to propagate them on all the threads, `:gpu` to propagate

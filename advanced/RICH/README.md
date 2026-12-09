@@ -224,9 +224,9 @@ with Geant4 tracking. It does not reconstruct the Cherenkov angles.
   efficiency of the LHCb RICH1 example.
 - On the GPU the photons of 100 events (about 45 000 photons) are offloaded together, in single
   precision by default. The flat mirrors of RICH1 are segments of spheres with radii of up to
-  2.7 km, which need a version of Geom4hep that moves their frames close to the segments
-  (`Geom4hep.recenter`, JuliaHEP/Geom4hep.jl#45). With older versions about 7% of the photons are
-  lost in single precision, and the example prints a warning.
+  2.7 km: in single precision Geom4hep (0.3.1 or later) moves their frames close to the segments
+  (`Geom4hep.recenter`, done by `close_geometry`). Older versions lose about 7% of the photons in
+  single precision.
 
 With 500 events, about 220 000 photons are generated. About 7.0% of them are detected with Geant4
 tracking, and about 1% fewer (relative) with the propagator. The remaining difference probably
