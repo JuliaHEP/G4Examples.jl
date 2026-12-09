@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>LHCb RICH1 Detector · G4Examples.jl</title><meta name="title" content="LHCb RICH1 Detector · G4Examples.jl"/><meta property="og:title" content="LHCb RICH1 Detector · G4Examples.jl"/><meta property="twitter:title" content="LHCb RICH1 Detector · G4Examples.jl"/><meta name="description" content="Documentation for G4Examples.jl."/><meta property="og:description" content="Documentation for G4Examples.jl."/><meta property="twitter:description" content="Documentation for G4Examples.jl."/><meta property="og:url" content="https://juliahep.github.io/G4Examples.jl/examples/LHCbRich1/"/><meta property="twitter:url" content="https://juliahep.github.io/G4Examples.jl/examples/LHCbRich1/"/><link rel="canonical" href="https://juliahep.github.io/G4Examples.jl/examples/LHCbRich1/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">G4Examples.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Introduction</a></li><li><span class="tocitem">Basic</span><ul><li><a class="tocitem" href="../B1/">Basic/B1 Example</a></li><li><a class="tocitem" href="../B2a/">Basic/B2a Example</a></li><li><a class="tocitem" href="../B2aVis/">Basic/B2a Event Display Example</a></li><li><a class="tocitem" href="../B3a/">Basic/B3a Example</a></li><li><a class="tocitem" href="../B4a/">Basic/B4a Example</a></li></ul></li><li><span class="tocitem">Extended</span><ul><li><a class="tocitem" href="../GPS/">Extended/GPS Example</a></li><li><a class="tocitem" href="../OpNovice2/">OpNovice2 Example</a></li><li><a class="tocitem" href="../RE03/">Extended/RE03 Example</a></li><li><a class="tocitem" href="../Solids/">Geant4 Solids</a></li><li><a class="tocitem" href="../TestEm3/">Extended/TestEm3 Example</a></li><li><a class="tocitem" href="../field02/">Extended/field02 Example</a></li></ul></li><li><span class="tocitem">Advanced</span><ul><li><a class="tocitem" href="../TPCSim/">Simulation of the Aleph TPC</a></li><li><a class="tocitem" href="../UserLib/">Calling Custom C++ library</a></li><li><a class="tocitem" href="../JuliaAction/">Calling G4 actions in Julia</a></li><li><a class="tocitem" href="../HBC30/">CERN Liquid Hydrogen Bubble Chamber</a></li><li><a class="tocitem" href="../MedicalLinac/">Medical Linac</a></li><li class="is-active"><a class="tocitem" href>LHCb RICH1 Detector</a><ul class="internal"><li><a class="tocitem" href="#Loading-the-necessary-Julia-modules"><span>Loading the necessary Julia modules</span></a></li><li><a class="tocitem" href="#Getting-the-GDML-file"><span>Getting the GDML file</span></a></li><li><a class="tocitem" href="#Define-the-Detector"><span>Define the Detector</span></a></li><li><a class="tocitem" href="#Geometry-of-the-mirrors-with-Geom4hep"><span>Geometry of the mirrors with Geom4hep</span></a></li><li><a class="tocitem" href="#Define-the-Physics-List"><span>Define the Physics List</span></a></li><li><a class="tocitem" href="#Define-the-Primary-Generator"><span>Define the Primary Generator</span></a></li><li><a class="tocitem" href="#Define-the-Simulation-Data"><span>Define the Simulation Data</span></a></li><li><a class="tocitem" href="#Reconstruction-of-the-Cherenkov-angle"><span>Reconstruction of the Cherenkov angle</span></a></li><li><a class="tocitem" href="#Define-the-User-Actions"><span>Define the User Actions</span></a></li><li><a class="tocitem" href="#Create-the-Application"><span>Create the Application</span></a></li><li><a class="tocitem" href="#Configure-and-Initialize"><span>Configure and Initialize</span></a></li><li><a class="tocitem" href="#Event-display"><span>Event display</span></a></li><li><a class="tocitem" href="#Run-with-pions,-kaons-and-protons"><span>Run with pions, kaons and protons</span></a></li><li><a class="tocitem" href="#Hits-on-the-photodetectors"><span>Hits on the photodetectors</span></a></li><li><a class="tocitem" href="#Reconstructed-Cherenkov-angle"><span>Reconstructed Cherenkov angle</span></a></li><li><a class="tocitem" href="#Single-photon-resolution"><span>Single photon resolution</span></a></li><li><a class="tocitem" href="#Particle-identification"><span>Particle identification</span></a></li></ul></li><li><a class="tocitem" href="../RICH/">RICH Detector</a></li><li><a class="tocitem" href="../RICHOffload/">RICH Detector with Offloaded Optical Photons</a></li><li><a class="tocitem" href="../RICHOffloadGPU/">RICH Detector with Optical Photons Offloaded to a GPU</a></li><li><a class="tocitem" href="../Scintillation/">Scintillation Example</a></li><li><a class="tocitem" href="../WaterPhantom/">Water Phantom with Scoring</a></li><li><a class="tocitem" href="../XrayTES/">X-ray TES Detector</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Advanced</a></li><li class="is-active"><a href>LHCb RICH1 Detector</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>LHCb RICH1 Detector</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/JuliaHEP/G4Examples.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/JuliaHEP/G4Examples.jl/blob/main/advanced/RICH/LHCbRich1.lit" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="LHCb-RICH1-Detector"><a class="docs-heading-anchor" href="#LHCb-RICH1-Detector">LHCb RICH1 Detector</a><a id="LHCb-RICH1-Detector-1"></a><a class="docs-heading-anchor-permalink" href="#LHCb-RICH1-Detector" title="Permalink"></a></h1><p>This example simulates the RICH1 detector of the upgraded LHCb experiment with its real geometry. The geometry, the materials and their optical properties, and the optical surfaces are read from the GDML description of the full LHCb detector (the file <code>LHCb_Upgrade_fullLHCb.gdml</code> of the Geant4.jl documentation), from which we take the volume <code>lvRich1Master</code>. It follows the <a href="../RICH/">RICH</a> example, which simulates a simplified RICH detector built with Geant4 solids.</p><p>RICH1 is located between the vertex detector (VELO) and the upstream tracker (UT), from z = 0.35 m to 2.65 m from the interaction point. Charged particles cross about 1.3 m of C₄F₁₀ gas (n − 1 ≈ 1.4 × 10⁻³), which emits Cherenkov light at an angle <span>$\cos\theta_C = 1/(n\beta)$</span>. The light is focused by two sets of mirrors onto planes of multi-anode photomultipliers (MaPMTs) placed above and below the acceptance:</p><ul><li>four <strong>spherical mirrors</strong> (the quadrants of Mirror1), made of carbon fibre, with a radius of curvature of 3.65 m. They are at the downstream end of the gas and are tilted, so that they reflect the light upwards (top half) or downwards (bottom half).</li><li>sixteen <strong>flat mirrors</strong> (the segments of Mirror2, 8 per half), made of glass, which reflect the light out of the acceptance, onto the photodetector planes. They are modelled as spheres with radii between 0.6 and 2.7 km.</li><li>960 <strong>MaPMTs</strong> in each half (1920 in total), behind a quartz window, in a magnetic shielding box filled with nitrogen.</li></ul><p>The example shows:</p><ul><li>reading a detector from a GDML file with Geant4, taking only a part of it, and adapting its optical surfaces to the standard Geant4 optical physics</li><li>reading the same GDML file with <a href="https://github.com/JuliaHEP/Geom4hep.jl">Geom4hep.jl</a> to get the parameters of the mirrors for the reconstruction, to find the path of each track in the radiator with its navigator, and to draw the detector</li><li>collecting the photons that reach the photocathodes of the MaPMTs in the stepping action, including the quantum efficiency of the photocathode</li><li>reconstructing the Cherenkov angle of each photon from its hit position, the track and the two mirrors, and separating pions, kaons and protons</li></ul><div class="admonition is-info" id="Note-that-20ed243c06bbdc08"><header class="admonition-header">Note that<a class="admonition-anchor" href="#Note-that-20ed243c06bbdc08" title="Permalink"></a></header><div class="admonition-body"><p>You can also download this example as a <a href="../LHCbRich1.ipynb">Jupyter notebook</a> and a plain <a href="../LHCbRich1.jl">Julia source file</a>.</p></div></div><h4 id="Table-of-contents"><a class="docs-heading-anchor" href="#Table-of-contents">Table of contents</a><a id="Table-of-contents-1"></a><a class="docs-heading-anchor-permalink" href="#Table-of-contents" title="Permalink"></a></h4><ul><li><a href="#Loading-the-necessary-Julia-modules">Loading the necessary Julia modules</a></li><li><a href="#Getting-the-GDML-file">Getting the GDML file</a></li><li class="no-marker"><ul><li><a href="#Optical-surfaces">Optical surfaces</a></li><li><a href="#Optical-properties">Optical properties</a></li></ul></li><li><a href="#Define-the-Detector">Define the Detector</a></li><li><a href="#Geometry-of-the-mirrors-with-Geom4hep">Geometry of the mirrors with Geom4hep</a></li><li class="no-marker"><ul><li><a href="#Drawing-the-detector">Drawing the detector</a></li></ul></li><li><a href="#Define-the-Physics-List">Define the Physics List</a></li><li><a href="#Define-the-Primary-Generator">Define the Primary Generator</a></li><li><a href="#Define-the-Simulation-Data">Define the Simulation Data</a></li><li><a href="#Reconstruction-of-the-Cherenkov-angle">Reconstruction of the Cherenkov angle</a></li><li><a href="#Define-the-User-Actions">Define the User Actions</a></li><li><a href="#Create-the-Application">Create the Application</a></li><li><a href="#Configure-and-Initialize">Configure and Initialize</a></li><li><a href="#Event-display">Event display</a></li><li><a href="#Run-with-pions,-kaons-and-protons">Run with pions, kaons and protons</a></li><li><a href="#Hits-on-the-photodetectors">Hits on the photodetectors</a></li><li><a href="#Reconstructed-Cherenkov-angle">Reconstructed Cherenkov angle</a></li><li><a href="#Single-photon-resolution">Single photon resolution</a></li><li><a href="#Particle-identification">Particle identification</a></li></ul><h2 id="Loading-the-necessary-Julia-modules"><a class="docs-heading-anchor" href="#Loading-the-necessary-Julia-modules">Loading the necessary Julia modules</a><a id="Loading-the-necessary-Julia-modules-1"></a><a class="docs-heading-anchor-permalink" href="#Loading-the-necessary-Julia-modules" title="Permalink"></a></h2><p>Load the <code>Geant4</code>, <code>Geant4.SystemOfUnits</code> and <code>Geant4.PhysicalConstants</code> modules, <code>Geom4hep</code> for the geometry of the mirrors, the navigation and the drawing, <code>FHist</code> for the histograms, <code>LinearAlgebra</code> and <code>GeometryBasics</code> for the vectors used in the reconstruction, and a Makie backend for the plots. Geom4hep has its own <code>Point3</code>, so we import only the functions that we use.</p><pre><code class="language-julia hljs">using Geant4
+using Geant4.SystemOfUnits
+using Geant4.PhysicalConstants
+using Geom4hep: Geom4hep, read_gdml, close_geometry, locate, compute_step, in_world, material_index,
+                Volume, Box, Transformation3D, place_daughter!, extent
+using FHist, GeometryBasics, Printf, Downloads
+using LinearAlgebra: dot, normalize, norm      ## Geant4 also exports `dot`
+using CairoMakie
+</code></pre><h2 id="Getting-the-GDML-file"><a class="docs-heading-anchor" href="#Getting-the-GDML-file">Getting the GDML file</a><a id="Getting-the-GDML-file-1"></a><a class="docs-heading-anchor-permalink" href="#Getting-the-GDML-file" title="Permalink"></a></h2><p>The GDML file of the full LHCb detector (42 MB) is downloaded from the Geant4.jl repository, if it is not already in the temporary directory.</p><pre><code class="language-julia hljs">url = &quot;https://raw.githubusercontent.com/JuliaHEP/Geant4.jl/master/docs/src/examples/LHCb_Upgrade_fullLHCb.gdml&quot;
+lhcbfile = joinpath(tempdir(), &quot;LHCb_Upgrade_fullLHCb.gdml&quot;)
+isfile(lhcbfile) || Downloads.download(url, lhcbfile)
+gdml = read(lhcbfile, String);</code></pre><h3 id="Optical-surfaces"><a class="docs-heading-anchor" href="#Optical-surfaces">Optical surfaces</a><a id="Optical-surfaces-1"></a><a class="docs-heading-anchor-permalink" href="#Optical-surfaces" title="Permalink"></a></h3><p>The GDML file defines the optical surfaces of the LHCb simulation. In LHCb they are used by custom processes, and some of them do not behave as intended with the standard <code>G4OpBoundaryProcess</code>. The surfaces between two dielectrics (the quartz windows of the gas enclosure and of the MaPMTs, and the photocathodes) have a reflectivity of 0, which Geant4 interprets as <em>absorb all the photons</em> (the probability to be absorbed is 1 − REFLECTIVITY). We remove the <code>REFLECTIVITY</code> and <code>EFFICIENCY</code> properties of these surfaces (<code>type=&quot;1&quot;</code>), so that Geant4 computes the Fresnel reflection and refraction from the refractive indices of the two materials. The mirrors (<code>type=&quot;0&quot;</code>, dielectric-metal) keep their reflectivity. The modified file is written to the temporary directory.</p><pre><code class="language-julia hljs">rich1file = joinpath(tempdir(), &quot;LHCb_Rich1.gdml&quot;)
+write(rich1file, replace(gdml, r&quot;&lt;opticalsurface [^&gt;]*type=\&quot;1\&quot;[^&gt;]*&gt;.*?&lt;/opticalsurface&gt;&quot;s =&gt;
+                         s -&gt; replace(s, r&quot;\s*&lt;property name=\&quot;(?:REFLECTIVITY|EFFICIENCY)\&quot;[^&gt;]*/&gt;&quot; =&gt; &quot;&quot;)));</code></pre><h3 id="Optical-properties"><a class="docs-heading-anchor" href="#Optical-properties">Optical properties</a><a id="Optical-properties-1"></a><a class="docs-heading-anchor-permalink" href="#Optical-properties" title="Permalink"></a></h3><p>The properties of materials and surfaces are tables (GDML <code>matrix</code>) of values as a function of the photon energy, in Geant4 units. We read a few of them to plot them, and to use the refractive index of the gas in the reconstruction. The values are interpolated linearly, as in Geant4.</p><pre><code class="language-julia hljs">function gdmlmatrix(gdml, element, name, property)
+    m = match(Regex(&quot;&lt;$element [^&gt;]*name=\&quot;$(name)[^\&quot;]*\&quot;[^&gt;]*&gt;(.*?)&lt;/$element&gt;&quot;, &quot;s&quot;), gdml)
+    ref = match(Regex(&quot;&lt;property name=\&quot;$(property)\&quot; ref=\&quot;([^\&quot;]*)\&quot;&quot;), m[1])[1]
+    mx = match(Regex(&quot;&lt;matrix [^&gt;]*name=\&quot;$(ref)\&quot;[^&gt;]*/&gt;&quot;), gdml).match
+    values = parse.(Float64, split(match(r&quot;values=\&quot;([^\&quot;]*)\&quot;&quot;, mx)[1]))
+    return values[1:2:end], values[2:2:end]           ## (energies, values)
+end
+function interpolate((xs, ys), x)
+    i = clamp(searchsortedlast(xs, x), 1, length(xs) - 1)
+    f = clamp((x - xs[i]) / (xs[i+1] - xs[i]), 0, 1)
+    return ys[i] * (1 - f) + ys[i+1] * f
+end
+
+c4f10RIndex = gdmlmatrix(gdml, &quot;material&quot;, &quot;_dd_Materials_RichMaterials_C4F10&quot;, &quot;RINDEX&quot;)
+mirror1Reflectivity = gdmlmatrix(gdml, &quot;opticalsurface&quot;, &quot;_dd_Geometry_BeforeMagnetRegion_Rich1_Rich1Surfaces_Rich1Mirror1SurfaceQuad0&quot;, &quot;REFLECTIVITY&quot;)
+mirror2Reflectivity = gdmlmatrix(gdml, &quot;opticalsurface&quot;, &quot;_dd_Geometry_BeforeMagnetRegion_Rich1_Rich1Surfaces_Rich1Mirror2SurfaceQuad0&quot;, &quot;REFLECTIVITY&quot;);</code></pre><p>The quantum efficiency (QE) of the photocathodes is not in the GDML file (in LHCb it is applied by a custom process). We use an approximate QE for a super-bialkali photocathode behind a quartz window, as a function of the wavelength, with a maximum of 35% at about 350 nm.</p><pre><code class="language-julia hljs">const qeTable = ([200., 230., 260., 300., 350., 400., 450., 500., 550., 600., 650.] .* nm,
+                 [0.0, 0.20, 0.30, 0.34, 0.35, 0.32, 0.25, 0.15, 0.07, 0.02, 0.0])
+quantumEfficiency(energy) = interpolate(qeTable, h_Planck * c_light / energy)
+
+energies = range(1.5eV, 7.5eV, length=200)
+fig = Figure(size=(1000, 400))
+ax1 = Axis(fig[1,1], title=&quot;C₄F₁₀ refractive index&quot;, xlabel=&quot;Photon energy [eV]&quot;, ylabel=&quot;n - 1&quot;)
+lines!(ax1, energies/eV, interpolate.(Ref(c4f10RIndex), energies) .- 1)
+ax2 = Axis(fig[1,2], title=&quot;Mirror reflectivity&quot;, xlabel=&quot;Photon energy [eV]&quot;, ylabel=&quot;Reflectivity&quot;)
+lines!(ax2, energies/eV, interpolate.(Ref(mirror1Reflectivity), energies), label=&quot;Spherical&quot;)
+lines!(ax2, energies/eV, interpolate.(Ref(mirror2Reflectivity), energies), label=&quot;Flat&quot;)
+axislegend(ax2, position=:lb)
+ax3 = Axis(fig[1,3], title=&quot;Quantum efficiency&quot;, xlabel=&quot;Photon energy [eV]&quot;, ylabel=&quot;QE&quot;)
+lines!(ax3, energies/eV, quantumEfficiency.(energies))</code></pre><p><img src="../LHCbRich1-13.png" alt/></p><h2 id="Define-the-Detector"><a class="docs-heading-anchor" href="#Define-the-Detector">Define the Detector</a><a id="Define-the-Detector-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-Detector" title="Permalink"></a></h2><p>The detector reads the GDML file with <code>G4GDMLParser</code>, takes the logical volume <code>lvRich1Master</code> (with all its daughters, materials and optical surfaces) and places it in a world box filled with air, at the same position as in LHCb (z = 1.5 m), so that the interaction point is at the origin. The GDML reader of Geant4 strips the <code>0x...</code> suffixes of the names of the volumes. The import of the regions defined in the file raises a Geant4 exception, which we ignore.</p><pre><code class="language-julia hljs">struct Rich1Detector &lt;: G4JLDetector
+    gdmlfile::String
+    master::String                 ## name of the logical volume to take
+    position::Float64              ## z of the volume in LHCb
+end
+Rich1Detector(gdmlfile) = Rich1Detector(gdmlfile, &quot;_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1Master&quot;, 1.5m)
+
+function construct(det::Rich1Detector)::CxxPtr{G4VPhysicalVolume}
+    parser = G4GDMLParser()
+    try
+        Read(parser, det.gdmlfile, false)
+    catch e
+        @info &quot;Ignored exception while reading $(det.gdmlfile): $e&quot;
+    end
+    master = GetVolume(G4LogicalVolumeStore!GetInstance(), det.master, false)
+    worldLV = G4LogicalVolume(move!(G4Box(&quot;World&quot;, 1.5m, 3m, 3m)), GetMaterial(master), &quot;World&quot;)
+    G4PVPlacement(nothing, G4ThreeVector(0, 0, det.position), master[], &quot;Rich1Master&quot;, worldLV, false, 0, false)
+    return G4PVPlacement(nothing, G4ThreeVector(), worldLV, &quot;World&quot;, nothing, false, 0, false)
+end
+Geant4.getConstructor(::Rich1Detector) = construct
+
+rich1 = Rich1Detector(rich1file)</code></pre><pre><code class="nohighlight hljs">Main.var&quot;##142&quot;.Rich1Detector(&quot;/tmp/LHCb_Rich1.gdml&quot;, &quot;_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1Master&quot;, 1500.0)</code></pre><h2 id="Geometry-of-the-mirrors-with-Geom4hep"><a class="docs-heading-anchor" href="#Geometry-of-the-mirrors-with-Geom4hep">Geometry of the mirrors with Geom4hep</a><a id="Geometry-of-the-mirrors-with-Geom4hep-1"></a><a class="docs-heading-anchor-permalink" href="#Geometry-of-the-mirrors-with-Geom4hep" title="Permalink"></a></h2><p>The reconstruction needs the centres of curvature and the radii of the mirrors. We read the same GDML file with Geom4hep and build a small world with <code>lvRich1Master</code> at z = 1.5 m, the same as in Geant4. Each mirror is a piece of a spherical shell (<code>Sphere</code>, possibly cut by boolean operations) with its centre at the origin of the frame of its volume. Its reflecting surface is the inner surface, of radius <code>rmin</code>, on the side of the centre of curvature. A <code>Transformation3D</code> <code>t</code> goes from the world to the frame of a volume, and <code>p * t</code> transforms a local point <code>p</code> to the world.</p><pre><code class="language-julia hljs">lhcb = read_gdml(rich1file, Float64)
+rich1vol = only(d.volume for d in lhcb.daughters if occursin(&quot;lvRich1Master&quot;, d.volume.label))
+world = Volume{Float64}(&quot;World&quot;, Box{Float64}(1.5m, 3m, 3m), rich1vol.material)
+place_daughter!(world, Transformation3D{Float64}(0, 0, rich1.position), rich1vol)
+
+struct SphericalMirror
+    name::String
+    centre::Vec3{Float64}          ## centre of curvature
+    radius::Float64
+    point::Vec3{Float64}           ## centre of the surface
+end
+
+primitive(s) = s isa Geom4hep.BooleanShape ? primitive(s.left) : s    ## the sphere of a boolean
+toworld(p, t) = Vec3{Float64}((Geom4hep.Point3{Float64}(p...) * t)...)
+
+function findMirrors(vol, t=one(Transformation3D{Float64}), mirrors=SphericalMirror[])
+    if occursin(r&quot;Mirror1CarbonFibreInnerLayerQ\d|Mirror2Seg\d+&quot;, vol.label)
+        s = primitive(vol.shape)
+        θ, ϕ = s.θ₀ + s.Δθ/2, s.ϕ₀ + s.Δϕ/2
+        point = s.rmin .* (sin(θ)*cos(ϕ), sin(θ)*sin(ϕ), cos(θ))
+        push!(mirrors, SphericalMirror(vol.label, toworld((0, 0, 0), t), s.rmin, toworld(point, t)))
+    end
+    foreach(d -&gt; findMirrors(d.volume, d.transformation * t, mirrors), vol.daughters)
+    return mirrors
+end
+mirrors = findMirrors(world)
+sphericalMirrors = filter(m -&gt; occursin(&quot;Mirror1&quot;, m.name), mirrors)
+flatMirrors = filter(m -&gt; occursin(&quot;Mirror2&quot;, m.name), mirrors)
+for m in mirrors
+    @printf &quot;%-40s centre = (%7.1f, %9.1f, %10.1f) mm, R = %9.1f mm\n&quot; replace(m.name, r&quot;^.*_lv|0x.*$&quot; =&gt; &quot;&quot;) (m.centre/mm)... m.radius/mm
+end</code></pre><pre><code class="nohighlight hljs">Rich1Mirror1CarbonFibreInnerLayerQ0      centre = (   -0.0,     932.9,    -1493.3) mm, R =    3650.0 mm
+Rich1Mirror1CarbonFibreInnerLayerQ1      centre = (    0.0,     932.9,    -1493.3) mm, R =    3650.0 mm
+Rich1Mirror1CarbonFibreInnerLayerQ2      centre = (    0.0,    -932.9,    -1493.3) mm, R =    3650.0 mm
+Rich1Mirror1CarbonFibreInnerLayerQ3      centre = (   -0.0,    -932.9,    -1493.3) mm, R =    3650.0 mm
+Rich1Mirror2Seg00                        centre = (  559.5,  198478.6,   753988.4) mm, R =  778300.0 mm
+Rich1Mirror2Seg01                        centre = (  186.5,  461114.7,  1755111.5) mm, R = 1813300.0 mm
+Rich1Mirror2Seg02                        centre = (  559.5,  397653.5,  1514954.3) mm, R = 1564900.0 mm
+Rich1Mirror2Seg03                        centre = (  186.5,  437569.1,  1667105.7) mm, R = 1722200.0 mm
+Rich1Mirror2Seg04                        centre = ( -186.5,  398082.0,  1514841.9) mm, R = 1564900.0 mm
+Rich1Mirror2Seg05                        centre = ( -559.5,  181832.3,   690535.6) mm, R =  712700.0 mm
+Rich1Mirror2Seg06                        centre = ( -186.5,  161078.0,   613169.8) mm, R =  632600.0 mm
+Rich1Mirror2Seg07                        centre = ( -559.5,  416659.7,  1587402.8) mm, R = 1639800.0 mm
+Rich1Mirror2Seg08                        centre = (  559.5, -301277.5,  1147585.7) mm, R = 1185100.0 mm
+Rich1Mirror2Seg09                        centre = (  186.5, -218020.6,   830224.9) mm, R =  857000.0 mm
+Rich1Mirror2Seg10                        centre = (  559.5, -437997.6,  1666993.3) mm, R = 1722200.0 mm
+Rich1Mirror2Seg11                        centre = (  186.5, -242834.9,   923067.0) mm, R =  953100.0 mm
+Rich1Mirror2Seg12                        centre = ( -186.5, -674043.1,  2568503.3) mm, R = 2654100.0 mm
+Rich1Mirror2Seg13                        centre = ( -559.5, -264584.6,  1007718.7) mm, R = 1040500.0 mm
+Rich1Mirror2Seg14                        centre = ( -186.5, -364814.8,  1388033.0) mm, R = 1433800.0 mm
+Rich1Mirror2Seg15                        centre = ( -559.5, -161506.5,   613057.4) mm, R =  632600.0 mm
+</code></pre><p>The two spherical mirrors of each half have the same centre of curvature, about 1.5 m upstream of the interaction point. The radii of the flat mirrors are so large that we will treat each one as a plane through the centre of its surface.</p><p>We also <em>close</em> the Geom4hep geometry into a <code>GeometryModel</code>, which provides the navigation. In the reconstruction we use it to find the path of each track in the C₄F₁₀ gas. The material of each volume is identified by its index, which we get from the names of the materials.</p><pre><code class="language-julia hljs">model, index = close_geometry(world; with_index=true)
+const gasIndices = Set(findall(m -&gt; occursin(r&quot;C4F10|R1RadiatorGas&quot;, m.name), index.materials))</code></pre><pre><code class="nohighlight hljs">Set{Int64} with 2 elements:
+  2
+  12</code></pre><h3 id="Drawing-the-detector"><a class="docs-heading-anchor" href="#Drawing-the-detector">Drawing the detector</a><a id="Drawing-the-detector-1"></a><a class="docs-heading-anchor-permalink" href="#Drawing-the-detector" title="Permalink"></a></h3><p>Most of RICH1 is hidden by the iron of its magnetic shielding. For the drawings we keep only the volumes that matter for the optics, placed with their transformations in a new world volume: the mirrors, the quartz windows, the photodetector planes (with their MaPMTs) and the beam pipe. Geom4hep colours the volumes by material and does not draw the light materials (gases and foams), which include the carbon fibre of the spherical mirrors, so we draw these separately with a colour that depends on the level in the hierarchy.</p><pre><code class="language-julia hljs">const displayPattern = r&quot;lvRich1Mirror1CarbonFibreInnerLayer|lvRich1Mirror2Seg\d\d|lvRich1GQuartzW|lvRich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)&quot;
+displayWorld() = Volume{Float64}(&quot;Display&quot;, Box{Float64}(1.5m, 3m, 3m), rich1vol.material)
+function displayVolumes!(display, vol, t=one(Transformation3D{Float64}))
+    for d in vol.daughters
+        dt = d.transformation * t
+        if occursin(displayPattern, d.volume.label)
+            place_daughter!(display, dt, d.volume)
+        else
+            displayVolumes!(display, d.volume, dt)
+        end
+    end
+    return display
+end
+optics = displayVolumes!(displayWorld(), world)
+sphericals = displayWorld()
+foreach(d -&gt; occursin(&quot;Mirror1&quot;, d.volume.label) &amp;&amp; place_daughter!(sphericals, d.transformation, d.volume), optics.daughters)
+
+function drawRich1!(s; kwargs...)
+    Geom4hep.draw!(s, optics; maxlevel=6, kwargs...)
+    Geom4hep.draw!(s, sphericals; colorby=:level, kwargs...)
+    cam3d!(s.scene; eyeposition=Vec3f(-5m, 0.5m, 1.6m), lookat=Vec3f(0, 0, 1.6m), upvector=Vec3f(0, 1, 0), center=false)
+end</code></pre><pre><code class="nohighlight hljs">drawRich1! (generic function with 1 method)</code></pre><p>The beam goes from left to right (along z). The spherical mirrors (light grey) are at the downstream end, close to the beam pipe. They reflect the light upstream onto the flat mirrors, which send it to the photodetector planes through the quartz windows (orange), at the top and at the bottom.</p><pre><code class="language-julia hljs">fig = Figure(size=(1000, 900))
+s = LScene(fig[1,1], show_axis=false)
+drawRich1!(s)</code></pre><p><img src="../LHCbRich1-23.png" alt/></p><h2 id="Define-the-Physics-List"><a class="docs-heading-anchor" href="#Define-the-Physics-List">Define the Physics List</a><a id="Define-the-Physics-List-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-Physics-List" title="Permalink"></a></h2><p>We add <code>G4OpticalPhysics</code> to <code>FTFP_BERT</code>. It produces the Cherenkov photons and transports them, including absorption and reflection and refraction at the boundaries.</p><pre><code class="language-julia hljs">struct Rich1Physics &lt;: G4VUserPhysicsList
+    function Rich1Physics(verbose)
+        pl = FTFP_BERT(verbose)
+        RegisterPhysics(pl, move!(G4OpticalPhysics(verbose)))
+        return pl
+    end
+end</code></pre><h2 id="Define-the-Primary-Generator"><a class="docs-heading-anchor" href="#Define-the-Primary-Generator">Define the Primary Generator</a><a id="Define-the-Primary-Generator-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-Primary-Generator" title="Permalink"></a></h2><p>Each event has one charged particle (π⁺, K⁺ or p with the same probability) coming from the origin. The momentum is uniform in <span>$\log p$</span> between <code>pmin</code> and <code>pmax</code>, and the direction has a polar angle between <code>θmin</code> and <code>θmax</code> with respect to the beam axis (z), within the acceptance of RICH1, and a uniform azimuthal angle. The generator keeps the particle, momentum and direction of the event, which are used later by the reconstruction as if they were measured by the tracking system.</p><pre><code class="language-julia hljs">mutable struct RICHGunData &lt;: G4JLGeneratorData
+    gun::Union{Nothing, CxxPtr{G4ParticleGun}}
+    particles::Vector{String}
+    pmin::Float64
+    pmax::Float64
+    θmin::Float64
+    θmax::Float64
+    ##---the current track
+    particle::String
+    mass::Float64
+    momentum::Float64
+    direction::Vec3{Float64}
+end
+
+function RICHGunGenerator(; particles=[&quot;pi+&quot;, &quot;kaon+&quot;, &quot;proton&quot;], pmin=2GeV, pmax=100GeV, θmin=30mrad, θmax=250mrad)
+    data = RICHGunData(nothing, particles, pmin, pmax, θmin, θmax, &quot;&quot;, 0., 0., Vec3(0.,0.,1.))
+    function init(data::RICHGunData, ::Any)
+        data.gun = move!(G4ParticleGun())
+        SetParticlePosition(data.gun, G4ThreeVector(0, 0, 0))
+    end
+    function generate(evt::G4Event, data::RICHGunData)::Nothing
+        gun = data.gun
+        data.particle = rand(data.particles)
+        SetParticleByName(gun, data.particle)
+        data.mass = gun |&gt; GetParticleDefinition |&gt; GetPDGMass
+        data.momentum = data.pmin * (data.pmax/data.pmin)^rand()
+        cosθ = cos(data.θmin) - rand() * (cos(data.θmin) - cos(data.θmax))    ## uniform in solid angle
+        sinθ, ϕ = sqrt(1 - cosθ^2), 2π * rand()
+        data.direction = Vec3(sinθ * cos(ϕ), sinθ * sin(ϕ), cosθ)
+        SetParticleEnergy(gun, sqrt(data.momentum^2 + data.mass^2) - data.mass)    ## kinetic energy
+        SetParticleMomentumDirection(gun, G4ThreeVector(data.direction...))
+        GeneratePrimaryVertex(gun, CxxPtr(evt))
+    end
+    G4JLPrimaryGenerator(&quot;RICHGun&quot;, data; init_method=init, generate_method=generate)
+end
+generator = RICHGunGenerator()</code></pre><pre><code class="nohighlight hljs">Geant4.G4JLPrimaryGenerator{Main.var&quot;##142&quot;.RICHGunData}(&quot;RICHGun&quot;, Main.var&quot;##142&quot;.RICHGunData(nothing, [&quot;pi+&quot;, &quot;kaon+&quot;, &quot;proton&quot;], 2000.0, 100000.0, 0.03, 0.25, &quot;&quot;, 0.0, 0.0, [0.0, 0.0, 1.0]), Main.var&quot;##142&quot;.var&quot;#init#25&quot;(), Main.var&quot;##142&quot;.var&quot;#generate#26&quot;(), Geant4.G4JLGeneratorAction[])</code></pre><h2 id="Define-the-Simulation-Data"><a class="docs-heading-anchor" href="#Define-the-Simulation-Data">Define the Simulation Data</a><a id="Define-the-Simulation-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-Simulation-Data" title="Permalink"></a></h2><p>Each detected photon is recorded as a <code>Hit</code> with its position on the photocathode, its energy and, from the Monte Carlo truth, its emission point and direction and whether it was produced by the primary track. At the end of the event the Cherenkov angle of each hit is reconstructed and the result is stored as a <code>Photon</code>, together with the true angle between the photon and the track at the emission point. The <code>Track</code> structure keeps the true particle type, momentum and direction of each event.</p><pre><code class="language-julia hljs">struct Hit
+    position::Point3{Float64}
+    energy::Float64
+    vertex::Point3{Float64}        ## emission point
+    direction::Vec3{Float64}       ## direction at the emission point
+    primary::Bool                  ## produced by the primary track
+end
+struct Photon
+    event::Int
+    θc::Float64                    ## reconstructed Cherenkov angle
+    θtrue::Float64                 ## true angle with the track at the emission point
+    energy::Float64
+    primary::Bool
+end
+struct Track
+    particle::String
+    mass::Float64
+    momentum::Float64
+    direction::Vec3{Float64}
+end
+
+mutable struct RICHSimData &lt;: G4JLSimulationData
+    ##---Cached pointers----------------------------------------------------------------------------
+    opticalphoton::CxxPtr{G4ParticleDefinition}
+    photocathode::CxxPtr{G4LogicalVolume}
+    ##---Event data---------------------------------------------------------------------------------
+    hits::Vector{Hit}
+    paths::Dict{Int, Vector{Point3{Float64}}}     ## points of each track, when recordPaths is true
+    detected::Set{Int}                             ## IDs of the tracks of detected photons
+    recordPaths::Bool
+    ##---Run data-----------------------------------------------------------------------------------
+    tracks::Vector{Track}
+    photons::Vector{Photon}
+    eventHits::Vector{Vector{Hit}}                 ## hits of the first events, for the displays
+    RICHSimData() = new(CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL),
+                        Hit[], Dict(), Set{Int}(), false, Track[], Photon[], [])
+end</code></pre><h2 id="Reconstruction-of-the-Cherenkov-angle"><a class="docs-heading-anchor" href="#Reconstruction-of-the-Cherenkov-angle">Reconstruction of the Cherenkov angle</a><a id="Reconstruction-of-the-Cherenkov-angle-1"></a><a class="docs-heading-anchor-permalink" href="#Reconstruction-of-the-Cherenkov-angle" title="Permalink"></a></h2><p>For each detected photon we know the hit position D on the photocathode and the track. We assume that the photon was emitted at a point E in the middle of the path of the track in the gas. The photon was reflected by a spherical mirror at a point M₁ and by a flat mirror at a point M₂ before reaching D.</p><p>The path of the track in the gas is found with the Geom4hep navigator: starting from the origin, <code>compute_step</code> gives the distance to the next boundary along the track, and <code>material_index</code> the material of the current volume. The emission point is the centre of the segments in the gas.</p><pre><code class="language-julia hljs">function emissionDistance(track::Track)
+    p = Geom4hep.Point3{Float64}(0, 0, 0)
+    d = Geom4hep.Vector3{Float64}(track.direction...)
+    state, s, sum, len = locate(model, p), 0., 0., 0.
+    while in_world(state) &amp;&amp; p[3] &lt; 3m
+        step, next = compute_step(model, state, p, d, 10m)
+        if material_index(model, state) in gasIndices
+            sum += (s + step/2) * step
+            len += step
+        end
+        s, p, state = s + step, p + step * d, next
+    end
+    return sum / len
+end</code></pre><pre><code class="nohighlight hljs">emissionDistance (generic function with 1 method)</code></pre><p>A flat mirror reflects the image of D: the light reflected by the flat mirror seems to come from the image D′ of D with respect to the plane of the mirror. The reconstruction is then the same as for a single spherical mirror (as in the <a href="../RICH/">RICH</a> example): the reflection point M₁ is such that the angles of the incident (E → M₁) and reflected (M₁ → D′) photon with the normal of the mirror (along the radius from the centre of curvature C) are equal. M₁ lies in the plane of C, E and D′, so we find it by a bisection in the angle around C between the directions of E and D′.</p><pre><code class="language-julia hljs">function reflectionPoint(E, D, C, R)
+    a, b = E - C, D - C
+    â = normalize(a)
+    ĉ = normalize(b - dot(b, â) * â)
+    mirrorpoint(φ) = C + R * (cos(φ) * â + sin(φ) * ĉ)
+    function g(φ)                                  ## difference of the cosines of the two angles
+        M = mirrorpoint(φ)
+        m = normalize(M - C)
+        dot(normalize(E - M), m) - dot(normalize(D - M), m)
+    end
+    lo, hi = 0., atan(dot(b, ĉ), dot(b, â))
+    for _ in 1:40
+        mid = (lo + hi) / 2
+        g(mid) &lt; 0 ? (lo = mid) : (hi = mid)
+    end
+    return mirrorpoint((lo + hi) / 2)
+end</code></pre><pre><code class="nohighlight hljs">reflectionPoint (generic function with 1 method)</code></pre><p>We do not know which flat mirror reflected the photon. We try all the flat mirrors of the half of the hit: for each one we find M₁, and the point M₂ where the line M₁ → D′ crosses the plane of the mirror. We keep the mirror for which M₂ is the closest to the centre of its surface. The Cherenkov angle is the angle between the photon (E → M₁) and the track.</p><pre><code class="language-julia hljs">function cherenkovAngle(track::Track, hit::Hit, s::Float64)
+    t = track.direction
+    E = s * t
+    D = Vec3{Float64}(hit.position...)
+    sph = sphericalMirrors[findfirst(m -&gt; sign(m.centre[2]) == sign(D[2]), sphericalMirrors)]
+    best, M₁ = Inf, E
+    for flat in flatMirrors
+        sign(flat.point[2]) == sign(D[2]) || continue
+        n = normalize(flat.point - flat.centre)
+        D′ = D - 2 * dot(D - flat.point, n) * n
+        M = reflectionPoint(E, D′, sph.centre, sph.radius)
+        u = D′ - M
+        M₂ = M + dot(flat.point - M, n) / dot(u, n) * u
+        dist = norm(M₂ - flat.point)
+        dist &lt; best &amp;&amp; ((best, M₁) = (dist, M))
+    end
+    return acos(clamp(dot(normalize(M₁ - E), t), -1., 1.))
+end</code></pre><pre><code class="nohighlight hljs">cherenkovAngle (generic function with 1 method)</code></pre><p>The expected Cherenkov angle for a particle of mass m and momentum p in a radiator of index n</p><pre><code class="language-julia hljs">function expectedAngle(n, m, p)
+    β = p / sqrt(p^2 + m^2)
+    nβ = n * β
+    return nβ &gt; 1 ? acos(1/nβ) : NaN
+end</code></pre><pre><code class="nohighlight hljs">expectedAngle (generic function with 1 method)</code></pre><h2 id="Define-the-User-Actions"><a class="docs-heading-anchor" href="#Define-the-User-Actions">Define the User Actions</a><a id="Define-the-User-Actions-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-User-Actions" title="Permalink"></a></h2><ul><li><strong>beginrun</strong> finds the optical photon definition and the logical volume of the photocathodes, used in every step</li><li><strong>beginevent</strong> clears the hits (and the photon paths)</li><li><strong>pretrackaction</strong> starts a new path when the paths are recorded (for the event display)</li><li><strong>stepaction</strong> records an optical photon that has entered a photocathode (the step starts in the photocathode). It is detected with a probability equal to the quantum efficiency at its energy, and is killed in any case.</li><li><strong>endevent</strong> reconstructs the Cherenkov angle of the hits and stores the results</li></ul><pre><code class="language-julia hljs">function beginrun(run::G4Run, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    data.opticalphoton = FindParticle(&quot;opticalphoton&quot;)
+    data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), &quot;_dd_Geometry_BeforeMagnetRegion_Rich1_lvRichPMTPhCathode&quot;, false)
+    empty!(data.tracks)
+    empty!(data.photons)
+    empty!(data.eventHits)
+    return
+end
+
+function beginevent(evt::G4Event, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    empty!(data.hits)
+    empty!(data.paths)
+    empty!(data.detected)
+    return
+end
+
+function pretrackaction(track::G4Track, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    data.recordPaths || return
+    p = GetPosition(track)[]
+    push!(get!(data.paths, GetTrackID(track), Point3{Float64}[]), Point3{Float64}(x(p), y(p), z(p)))
+    return
+end
+
+function stepaction(step::G4Step, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    track = GetTrack(step)
+    pre = GetPreStepPoint(step)
+    if data.recordPaths
+        p = GetPosition(GetPostStepPoint(step))[]
+        push!(data.paths[GetTrackID(track)], Point3{Float64}(x(p), y(p), z(p)))
+    end
+    GetParticleDefinition(track) == data.opticalphoton || return
+    pv = GetPhysicalVolume(pre)
+    GetLogicalVolume(pv) == data.photocathode || return
+    SetTrackStatus(track, fStopAndKill)
+    energy = GetTotalEnergy(track)
+    rand() &lt; quantumEfficiency(energy) || return
+    p = GetPosition(pre)[]
+    v = GetVertexPosition(track)[]
+    d = GetVertexMomentumDirection(track)[]
+    push!(data.hits, Hit(Point3{Float64}(x(p), y(p), z(p)), energy, Point3{Float64}(x(v), y(v), z(v)),
+                         Vec3{Float64}(x(d), y(d), z(d)), GetParentID(track) == 1))
+    push!(data.detected, GetTrackID(track))
+    return
+end
+
+function endevent(evt::G4Event, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    gen = app.generator.data
+    track = Track(gen.particle, gen.mass, gen.momentum, gen.direction)
+    push!(data.tracks, track)
+    ievt = length(data.tracks)
+    s = emissionDistance(track)
+    for hit in data.hits
+        θtrue = acos(clamp(dot(hit.direction, track.direction), -1., 1.))
+        push!(data.photons, Photon(ievt, cherenkovAngle(track, hit, s), θtrue, hit.energy, hit.primary))
+    end
+    length(data.eventHits) &lt; 100 &amp;&amp; push!(data.eventHits, copy(data.hits))
+    return
+end</code></pre><pre><code class="nohighlight hljs">endevent (generic function with 1 method)</code></pre><h2 id="Create-the-Application"><a class="docs-heading-anchor" href="#Create-the-Application">Create the Application</a><a id="Create-the-Application-1"></a><a class="docs-heading-anchor-permalink" href="#Create-the-Application" title="Permalink"></a></h2><pre><code class="language-julia hljs">app = G4JLApplication(; detector = rich1,                             ## detector with parameters
+                        simdata = RICHSimData(),                      ## simulation data structure
+                        generator = generator,                        ## primary particle generator
+                        nthreads = 0,                                 ## # of threads (0 = no MT)
+                        physics_type = Rich1Physics,                  ## what physics list to instantiate
+                        stepaction_method = stepaction,               ## step action method
+                        pretrackaction_method = pretrackaction,       ## pre-tracking action
+                        begineventaction_method = beginevent,         ## begin-event action
+                        endeventaction_method = endevent,             ## end-event action
+                        beginrunaction_method = beginrun              ## begin run action
+                      );</code></pre><pre><code class="nohighlight hljs">
+**************************************************************
+ Geant4 version Name: geant4-11-04-patch-01 [MT]   (13-March-2026)
+                       Copyright : Geant4 Collaboration
+                      References : NIM A 506 (2003), 250-303
+                                 : IEEE-TNS 53 (2006), 270-278
+                                 : NIM A 835 (2016), 186-225
+                             WWW : http://geant4.org/
+**************************************************************
+
+</code></pre><h2 id="Configure-and-Initialize"><a class="docs-heading-anchor" href="#Configure-and-Initialize">Configure and Initialize</a><a id="Configure-and-Initialize-1"></a><a class="docs-heading-anchor-permalink" href="#Configure-and-Initialize" title="Permalink"></a></h2><pre><code class="language-julia hljs">configure(app)
+initialize(app)</code></pre><pre><code class="nohighlight hljs">G4GDML: Reading &#39;/tmp/LHCb_Rich1.gdml&#39;...
+G4GDML: Reading definitions...
+G4GDML: Reading materials...
+G4GDML: Reading solids...
+G4GDML: Reading structure...
+G4GDML: Reading userinfo...
+G4GDML: Reading setup...
+G4GDML: Reading &#39;/tmp/LHCb_Rich1.gdml&#39; done!
+Stripping off GDML names of materials, solids and volumes ...
+### Birks coefficients used in run time
+</code></pre><h2 id="Event-display"><a class="docs-heading-anchor" href="#Event-display">Event display</a><a id="Event-display-1"></a><a class="docs-heading-anchor-permalink" href="#Event-display" title="Permalink"></a></h2><p>We simulate one event with a 20 GeV/c pion, recording the path of every track. We draw the optical elements of the detector, together with the pion (red), the photons that reach the photocathodes (blue) and the hits (yellow).</p><pre><code class="language-julia hljs">data = getSIMdata(app)
+data.recordPaths = true
+gd = generator.data
+gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = [&quot;pi+&quot;], 20GeV, 20GeV, 150mrad, 150mrad
+beamOn(app, 1)
+data.recordPaths = false
+
+fig = Figure(size=(1000, 900))
+s = LScene(fig[1,1], show_axis=false)
+drawRich1!(s; alpha=0.3)
+for (id, path) in data.paths
+    if id == 1
+        lines!(s, path, color=:red, linewidth=2)
+    elseif id in data.detected
+        lines!(s, path, color=(:blue, 0.4), linewidth=1)
+    end
+end
+hits = data.eventHits[end]
+scatter!(s, [h.position for h in hits], markersize=6, color=:yellow)</code></pre><p><img src="../LHCbRich1-45.png" alt/></p><h2 id="Run-with-pions,-kaons-and-protons"><a class="docs-heading-anchor" href="#Run-with-pions,-kaons-and-protons">Run with pions, kaons and protons</a><a id="Run-with-pions,-kaons-and-protons-1"></a><a class="docs-heading-anchor-permalink" href="#Run-with-pions,-kaons-and-protons" title="Permalink"></a></h2><p>We restore the default settings of the generator and simulate 1000 events.</p><pre><code class="language-julia hljs">gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = [&quot;pi+&quot;, &quot;kaon+&quot;, &quot;proton&quot;], 2GeV, 100GeV, 30mrad, 250mrad
+empty!(data.eventHits)
+@time beamOn(app, 1000)
+
+tracks, photons = data.tracks, data.photons
+primaries = [p for p in photons if p.primary]
+@printf &quot;Number of tracks: %d, detected photons: %d (%d from the primary tracks)\n&quot; length(tracks) length(photons) length(primaries)</code></pre><pre><code class="nohighlight hljs"> 10.197512 seconds (17.99 M allocations: 575.992 MiB, 2.28% gc time)
+Number of tracks: 1000, detected photons: 30773 (30172 from the primary tracks)
+</code></pre><p>The refractive index used in the reconstruction is the one at the mean energy of the detected photons.</p><pre><code class="language-julia hljs">meanEnergy = sum(p.energy for p in primaries) / length(primaries)
+const nGas = interpolate(c4f10RIndex, meanEnergy)
+@printf &quot;Mean energy of the detected photons: %.2f eV, n - 1 = %.3e\n&quot; meanEnergy/eV nGas-1
+nfired = count(t -&gt; expectedAngle(nGas, t.mass, t.momentum) &gt; 0, tracks)
+@printf &quot;%.1f detected photons per track above threshold\n&quot; length(primaries)/nfired</code></pre><pre><code class="nohighlight hljs">Mean energy of the detected photons: 3.90 eV, n - 1 = 1.350e-03
+44.6 detected photons per track above threshold
+</code></pre><h2 id="Hits-on-the-photodetectors"><a class="docs-heading-anchor" href="#Hits-on-the-photodetectors">Hits on the photodetectors</a><a id="Hits-on-the-photodetectors-1"></a><a class="docs-heading-anchor-permalink" href="#Hits-on-the-photodetectors" title="Permalink"></a></h2><p>The hits of the first 20 events on the top and bottom photodetector planes, projected on the x-y plane. The planes are tilted, so the rings look like ellipses in this projection. Each track above the threshold produces a ring. The hits of photons emitted by secondary particles (mostly δ electrons) are shown in orange. The limits of the plots are the projections of the photodetector support frames.</p><pre><code class="language-julia hljs">function frameLimits(side)
+    d = only(d for d in optics.daughters if occursin(&quot;PhDetSupFrame&quot;, d.volume.label) &amp;&amp;
+                                            sign(toworld((0, 0, 0), d.transformation)[2]) == side)
+    lo, hi = extent(d.volume.shape)
+    corners = [toworld((a, b, c), d.transformation) for a in (lo[1], hi[1]), b in (lo[2], hi[2]), c in (lo[3], hi[3])]
+    return extrema(c -&gt; c[1], corners), extrema(c -&gt; c[2], corners)
+end
+
+fig = Figure(size=(1000, 700))
+for (i, side) in enumerate((1, -1))
+    ax = Axis(fig[i,1], title = side &gt; 0 ? &quot;Top photodetector&quot; : &quot;Bottom photodetector&quot;,
+              xlabel=&quot;x [cm]&quot;, ylabel=&quot;y [cm]&quot;, aspect=DataAspect())
+    xr, yr = frameLimits(side)
+    limits!(ax, xr ./ cm, yr ./ cm)
+    for hits in data.eventHits[1:20]
+        h = [hit for hit in hits if sign(hit.position[2]) == side]
+        isempty(h) &amp;&amp; continue
+        scatter!(ax, [p.position[1]/cm for p in h], [p.position[2]/cm for p in h], markersize=4,
+                 color=[p.primary ? :blue : :orange for p in h])
+    end
+end</code></pre><p><img src="../LHCbRich1-51.png" alt/></p><h2 id="Reconstructed-Cherenkov-angle"><a class="docs-heading-anchor" href="#Reconstructed-Cherenkov-angle">Reconstructed Cherenkov angle</a><a id="Reconstructed-Cherenkov-angle-1"></a><a class="docs-heading-anchor-permalink" href="#Reconstructed-Cherenkov-angle" title="Permalink"></a></h2><p>The reconstructed Cherenkov angle of each photon of the primary track as a function of the momentum. The lines show the expected angle for pions, kaons and protons.</p><pre><code class="language-julia hljs">masses = Dict(&quot;pi+&quot; =&gt; (139.57MeV, :red, &quot;π&quot;), &quot;kaon+&quot; =&gt; (493.68MeV, :green, &quot;K&quot;), &quot;proton&quot; =&gt; (938.27MeV, :blue, &quot;p&quot;))
+pgrid = exp.(range(log(2GeV), log(100GeV), length=200))
+fig = Figure(size=(800, 500))
+axa = Axis(fig[1,1], title = &quot;C₄F₁₀&quot;, xlabel=&quot;Momentum [GeV/c]&quot;, ylabel=&quot;θc [mrad]&quot;, xscale=log10)
+scatter!(axa, [tracks[p.event].momentum/GeV for p in primaries], [p.θc/mrad for p in primaries],
+         markersize=2, color=(:black, 0.2))
+for (name, (m, c, label)) in masses
+    lines!(axa, pgrid/GeV, expectedAngle.(nGas, m, pgrid)/mrad, color=c, label=label)
+end
+ylims!(axa, 0, 70)
+axislegend(axa, position=:rb)</code></pre><p><img src="../LHCbRich1-53.png" alt/></p><h2 id="Single-photon-resolution"><a class="docs-heading-anchor" href="#Single-photon-resolution">Single photon resolution</a><a id="Single-photon-resolution-1"></a><a class="docs-heading-anchor-permalink" href="#Single-photon-resolution" title="Permalink"></a></h2><p>The difference between the reconstructed and the expected angle of each photon (for the true particle type) is the single photon resolution. We separate its two parts with the Monte Carlo truth:</p><ul><li>the <strong>emission</strong>: the true angle between the photon and the track differs from the expected angle because the refractive index depends on the photon energy (chromatic dispersion), and because of the multiple scattering of the track</li><li>the <strong>reconstruction</strong>: the reconstructed angle differs from the true angle because the emission point is unknown (we take the middle of the path in the gas) and because of the aberrations of the mirrors (their tilt in particular)</li></ul><pre><code class="language-julia hljs">function core(Δθ)                                  ## mean and RMS within ±5 mrad
+    c = filter(x -&gt; abs(x) &lt; 5, Δθ)
+    μ = sum(c) / length(c)
+    return μ, sqrt(sum(abs2, c .- μ) / length(c))
+end
+Δθ = Dict(:total =&gt; Float64[], :emission =&gt; Float64[], :reconstruction =&gt; Float64[])
+for p in primaries
+    t = tracks[p.event]
+    θ = expectedAngle(nGas, t.mass, t.momentum)
+    isnan(θ) &amp;&amp; continue
+    push!(Δθ[:total], (p.θc - θ)/mrad)
+    push!(Δθ[:emission], (p.θtrue - θ)/mrad)
+    push!(Δθ[:reconstruction], (p.θc - p.θtrue)/mrad)
+end
+fig = Figure(size=(1200, 450))
+for (i, (key, title, xlabel)) in enumerate(((:total, &quot;Total&quot;, &quot;θc(reconstructed) - θc(expected)&quot;),
+                                             (:emission, &quot;Emission&quot;, &quot;θc(true) - θc(expected)&quot;),
+                                             (:reconstruction, &quot;Reconstruction&quot;, &quot;θc(reconstructed) - θc(true)&quot;)))
+    μ, σ = core(Δθ[key])
+    ax = Axis(fig[1,i], title = title * @sprintf(&quot; (σ = %.2f mrad)&quot;, σ), xlabel = xlabel * &quot; [mrad]&quot;, ylabel=&quot;Photons&quot;)
+    stephist!(ax, Hist1D(Δθ[key]; binedges=range(-5, 5, length=101)))
+end</code></pre><p><img src="../LHCbRich1-55.png" alt/></p><h2 id="Particle-identification"><a class="docs-heading-anchor" href="#Particle-identification">Particle identification</a><a id="Particle-identification-1"></a><a class="docs-heading-anchor-permalink" href="#Particle-identification" title="Permalink"></a></h2><p>For each track we average the Cherenkov angle of its photons, rejecting the photons more than 3σ away from the mean (iteratively), and compute the mass from the angle and the momentum: <span>$m = p\sqrt{n^2\cos^2\theta_C - 1}$</span>. The thresholds of the C₄F₁₀ gas are 2.6 GeV/c for pions, 9.3 GeV/c for kaons and 17.7 GeV/c for protons. Above them the masses are well separated up to several tens of GeV/c. At higher momenta the angles of the three particles approach the same saturated value (β → 1) and the uncertainty on the mass grows with the momentum, so pions and kaons are no longer separated.</p><pre><code class="language-julia hljs">function trackAngle(θs, σ)
+    isempty(θs) &amp;&amp; return NaN
+    μ = sum(θs) / length(θs)
+    for _ in 1:3
+        sel = filter(θ -&gt; abs(θ - μ) &lt; 3σ, θs)
+        isempty(sel) &amp;&amp; return NaN
+        μ = sum(sel) / length(sel)
+    end
+    return μ
+end
+
+σθ = core(Δθ[:total])[2] * mrad
+θs = [Float64[] for _ in tracks]
+foreach(p -&gt; push!(θs[p.event], p.θc), primaries)
+fig = Figure(size=(800, 500))
+axm = Axis(fig[1,1], title = &quot;C₄F₁₀&quot;, xlabel=&quot;Momentum [GeV/c]&quot;, ylabel=&quot;Reconstructed mass [MeV/c²]&quot;, xscale=log10)
+for (name, (m, c, label)) in masses
+    idx = [j for (j, t) in enumerate(tracks) if t.particle == name &amp;&amp; length(θs[j]) &gt;= 3]
+    θ = [trackAngle(θs[j], σθ) for j in idx]
+    mass = [tracks[j].momentum * sqrt(max(nGas^2 * cos(θ[k])^2 - 1, 0.)) for (k, j) in enumerate(idx)]
+    scatter!(axm, [tracks[j].momentum/GeV for j in idx], mass/MeV, color=c, markersize=5, label=label)
+end
+ylims!(axm, 0, 1500)
+axislegend(axm, position=:lt)</code></pre><p><img src="../LHCbRich1-57.png" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../MedicalLinac/">« Medical Linac</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 9 December 2026 07:28">Wednesday 9 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
