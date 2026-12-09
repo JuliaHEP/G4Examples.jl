@@ -182,12 +182,11 @@ which is downloaded from the Geant4.jl repository into the temporary directory.
   the file, so the example uses an approximate super-bialkali curve with a peak of 35% at 350 nm.
 - **Detection**: a photon is detected when it enters the volume `lvRichPMTPhCathode`, with a
   probability equal to the quantum efficiency.
-- **Geom4hep**: the same GDML file is read by Geom4hep, which provides three things:
-  - the mirror parameters (centres of curvature, radii and positions), found by walking the
-    volume tree;
-  - the path of each track in the gas, computed with its navigator, whose middle is used as the
-    emission point;
-  - the drawings of the optical elements.
+- **Geant4 only**: everything uses the Geant4 geometry. The mirror parameters (centres of
+  curvature, radii and positions) are found by walking the Geant4 volume tree and reading the
+  `G4Sphere` parameters. The path of the primary track in the gas is accumulated in the stepping
+  action, and its middle is used as the emission point. The drawings use the Makie extension of
+  Geant4.jl, with `G4VisAttributes` that hide everything except the optical elements.
 - **Reconstruction**: each hit is first reflected by the plane of a flat mirror. The reflection
   point on the spherical mirror is then found by the same bisection as in `RICH.lit`. Each flat
   mirror of the half is tried, and the reconstruction keeps the one whose plane is crossed
@@ -197,7 +196,7 @@ The example uses π⁺, K⁺ and p between 2 and 100 GeV/c with polar angles bet
 250 mrad. In 1000 events, a track above threshold gives about 44 detected photons. The single
 photon resolution is 0.75 mrad. With the Monte Carlo truth it can be separated into two parts:
 
-- the emission: 0.61 mrad, from chromatic dispersion and multiple scattering;
+- the emission: 0.60 mrad, from chromatic dispersion and multiple scattering;
 - the reconstruction: 0.45 mrad, from the unknown emission point and mirror aberrations.
 
 Pions, kaons and protons are separated from their thresholds up to several tens of GeV/c. The

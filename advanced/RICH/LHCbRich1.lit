@@ -23,11 +23,11 @@
 # The example shows:
 # - reading a detector from a GDML file with Geant4, taking only a part of it, and adapting its
 #   optical surfaces to the standard Geant4 optical physics
-# - reading the same GDML file with [Geom4hep.jl](https://github.com/JuliaHEP/Geom4hep.jl) to get the
-#   parameters of the mirrors for the reconstruction, to find the path of each track in the
-#   radiator with its navigator, and to draw the detector
+# - walking the Geant4 volume tree to get the parameters of the mirrors for the reconstruction
+# - drawing only a selection of the volumes of a large geometry, with visualization attributes
 # - collecting the photons that reach the photocathodes of the MaPMTs in the stepping action,
-#   including the quantum efficiency of the photocathode
+#   including the quantum efficiency of the photocathode, and the path of the track in the
+#   radiator
 # - reconstructing the Cherenkov angle of each photon from its hit position, the track and the two
 #   mirrors, and separating pions, kaons and protons
 
@@ -43,15 +43,12 @@
 #md # ```
 
 # ## Loading the necessary Julia modules
-# Load the `Geant4`, `Geant4.SystemOfUnits` and `Geant4.PhysicalConstants` modules, `Geom4hep` for the
-# geometry of the mirrors, the navigation and the drawing, `FHist` for the histograms,
-# `LinearAlgebra` and `GeometryBasics` for the vectors used in the reconstruction, and a Makie
-# backend for the plots. Geom4hep has its own `Point3`, so we import only the functions that we use.
+# Load the `Geant4`, `Geant4.SystemOfUnits` and `Geant4.PhysicalConstants` modules, `FHist` for the
+# histograms, `LinearAlgebra` and `GeometryBasics` for the vectors and matrices used in the
+# reconstruction, and a Makie backend for the plots and the drawing of the detector.
 using Geant4
 using Geant4.SystemOfUnits
 using Geant4.PhysicalConstants
-using Geom4hep: Geom4hep, read_gdml, close_geometry, locate, compute_step, in_world, material_index,
-                Volume, Box, Transformation3D, place_daughter!, extent
 using FHist, GeometryBasics, Printf, Downloads
 using LinearAlgebra: dot, normalize, norm      ## Geant4 also exports `dot`
 #md using CairoMakie
@@ -125,47 +122,69 @@ lines!(ax3, energies/eV, quantumEfficiency.(energies))
 #jl display(fig)
 
 # ## Define the Detector
-# The detector reads the GDML file with `G4GDMLParser`, takes the logical volume `lvRich1Master`
-# (with all its daughters, materials and optical surfaces) and places it in a world box filled with
-# air, at the same position as in LHCb (z = 1.5 m), so that the interaction point is at the
-# origin. The GDML reader of Geant4 strips the `0x...` suffixes of the names of the volumes.
-# The import of the regions defined in the file raises a Geant4 exception, which we ignore.
-struct Rich1Detector <: G4JLDetector
-    gdmlfile::String
-    master::String                 ## name of the logical volume to take
-    position::Float64              ## z of the volume in LHCb
+# We read the GDML file with `G4GDMLParser` and take the logical volume `lvRich1Master` (with all
+# its daughters, materials and optical surfaces). We place it in a world box filled with air, at
+# the same position as in LHCb (z = 1.5 m), so that the interaction point is at the origin. The
+# GDML reader of Geant4 strips the `0x...` suffixes of the names of the volumes. The import of the
+# regions defined in the file raises a Geant4 exception, which we ignore.
+#
+# The geometry is built here, before the application, so that we can use it to get the parameters
+# of the mirrors and to draw the detector. The detector construction of the application just
+# returns the world volume.
+parser = G4GDMLParser()
+try
+    Read(parser, rich1file, false)
+catch e
+    @info "Ignored exception while reading $(rich1file): $e"
 end
-Rich1Detector(gdmlfile) = Rich1Detector(gdmlfile, "_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1Master", 1.5m)
+const prefix = "_dd_Geometry_BeforeMagnetRegion_Rich1_"
+master = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRich1Master", false)
+worldLV = G4LogicalVolume(move!(G4Box("World", 1.5m, 3m, 3m)), GetMaterial(master), "World")
+G4PVPlacement(nothing, G4ThreeVector(0, 0, 1.5m), master[], "Rich1Master", worldLV, false, 0, false)
+worldPV = G4PVPlacement(nothing, G4ThreeVector(), worldLV, "World", nothing, false, 0, false)
 
-function construct(det::Rich1Detector)::CxxPtr{G4VPhysicalVolume}
-    parser = G4GDMLParser()
-    try
-        Read(parser, det.gdmlfile, false)
-    catch e
-        @info "Ignored exception while reading $(det.gdmlfile): $e"
-    end
-    master = GetVolume(G4LogicalVolumeStore!GetInstance(), det.master, false)
-    worldLV = G4LogicalVolume(move!(G4Box("World", 1.5m, 3m, 3m)), GetMaterial(master), "World")
-    G4PVPlacement(nothing, G4ThreeVector(0, 0, det.position), master[], "Rich1Master", worldLV, false, 0, false)
-    return G4PVPlacement(nothing, G4ThreeVector(), worldLV, "World", nothing, false, 0, false)
+struct Rich1Detector <: G4JLDetector
+    world::G4PVPlacement
 end
+construct(det::Rich1Detector)::CxxPtr{G4VPhysicalVolume} = det.world
 Geant4.getConstructor(::Rich1Detector) = construct
 
-rich1 = Rich1Detector(rich1file)
+rich1 = Rich1Detector(worldPV)
 
-# ## Geometry of the mirrors with Geom4hep
-# The reconstruction needs the centres of curvature and the radii of the mirrors. We read the same
-# GDML file with Geom4hep and build a small world with `lvRich1Master` at z = 1.5 m, the same as in
-# Geant4. Each mirror is a piece of a spherical shell (`Sphere`, possibly cut by boolean
-# operations) with its centre at the origin of the frame of its volume. Its reflecting surface is
-# the inner surface, of radius `rmin`, on the side of the centre of curvature. A `Transformation3D`
-# `t` goes from the world to the frame of a volume, and `p * t` transforms a local point `p`
-# to the world.
-lhcb = read_gdml(rich1file, Float64)
-rich1vol = only(d.volume for d in lhcb.daughters if occursin("lvRich1Master", d.volume.label))
-world = Volume{Float64}("World", Box{Float64}(1.5m, 3m, 3m), rich1vol.material)
-place_daughter!(world, Transformation3D{Float64}(0, 0, rich1.position), rich1vol)
+# ## Geometry of the mirrors
+# The reconstruction needs the centres of curvature and the radii of the mirrors. We walk the tree
+# of volumes, from the world, and accumulate the placement of each volume: a point `p` in the frame
+# of a volume is at `R * p + T` in the world, where `R` is the rotation and `T` the translation of
+# the volume in the world. The placement of a daughter in its mother is given by
+# `GetObjectRotationValue` and `GetObjectTranslation`. We keep the volumes whose name matches a
+# pattern, with their solid and their placement in the world.
+struct Placement
+    name::String
+    solid::CxxPtr{G4VSolid}
+    R::Mat3{Float64}               ## rotation in the world
+    T::Vec3{Float64}               ## translation in the world
+end
+rotation(r) = Mat3{Float64}(xx(r), yx(r), zx(r), xy(r), yy(r), zy(r), xz(r), yz(r), zz(r))  ## by columns
+vector(v) = Vec3{Float64}(x(v), y(v), z(v))
 
+function findPlacements(lv, pattern, R=one(Mat3{Float64}), T=zero(Vec3{Float64}), found=Placement[])
+    name = String(GetName(lv))
+    if occursin(pattern, name)
+        push!(found, Placement(name, GetSolid(lv), R, T))
+    else
+        for i in 0:Int(GetNoDaughters(lv))-1
+            pv = GetDaughter(lv, i)[]
+            findPlacements(GetLogicalVolume(pv)[], pattern, R * rotation(GetObjectRotationValue(pv)),
+                           R * vector(GetObjectTranslation(pv)) + T, found)
+        end
+    end
+    return found
+end
+
+# Each mirror is a piece of a spherical shell (`G4Sphere`, possibly cut by boolean operations) with
+# its centre at the origin of the frame of its volume. Its reflecting surface is the inner surface,
+# of radius `rmin`, on the side of the centre of curvature. We also compute the centre of the
+# surface of each mirror, from the middle of its θ and ϕ ranges.
 struct SphericalMirror
     name::String
     centre::Vec3{Float64}          ## centre of curvature
@@ -173,70 +192,64 @@ struct SphericalMirror
     point::Vec3{Float64}           ## centre of the surface
 end
 
-primitive(s) = s isa Geom4hep.BooleanShape ? primitive(s.left) : s    ## the sphere of a boolean
-toworld(p, t) = Vec3{Float64}((Geom4hep.Point3{Float64}(p...) * t)...)
-
-function findMirrors(vol, t=one(Transformation3D{Float64}), mirrors=SphericalMirror[])
-    if occursin(r"Mirror1CarbonFibreInnerLayerQ\d|Mirror2Seg\d+", vol.label)
-        s = primitive(vol.shape)
-        θ, ϕ = s.θ₀ + s.Δθ/2, s.ϕ₀ + s.Δϕ/2
-        point = s.rmin .* (sin(θ)*cos(ϕ), sin(θ)*sin(ϕ), cos(θ))
-        push!(mirrors, SphericalMirror(vol.label, toworld((0, 0, 0), t), s.rmin, toworld(point, t)))
-    end
-    foreach(d -> findMirrors(d.volume, d.transformation * t, mirrors), vol.daughters)
-    return mirrors
+function sphere(solid)                             ## the G4Sphere of a solid, or of a boolean solid
+    type = String(GetEntityType(solid[]))
+    type == "G4Sphere" && return CxxRef{G4Sphere}(solid)
+    endswith(type, "Solid") && return sphere(GetConstituentSolid(CxxRef{G4BooleanSolid}(solid), 0))
+    error("$type is not a sphere")
 end
-mirrors = findMirrors(world)
+
+function SphericalMirror(p::Placement)
+    s = sphere(p.solid)
+    θ = GetStartThetaAngle(s) + GetDeltaThetaAngle(s)/2
+    ϕ = GetStartPhiAngle(s) + GetDeltaPhiAngle(s)/2
+    rmin = GetInnerRadius(s)
+    point = rmin * Vec3(sin(θ)*cos(ϕ), sin(θ)*sin(ϕ), cos(θ))
+    return SphericalMirror(replace(p.name, prefix => ""), p.T, rmin, p.R * point + p.T)
+end
+
+mirrors = SphericalMirror.(findPlacements(worldLV, r"Mirror1CarbonFibreInnerLayerQ\d|Mirror2Seg\d+"))
 sphericalMirrors = filter(m -> occursin("Mirror1", m.name), mirrors)
 flatMirrors = filter(m -> occursin("Mirror2", m.name), mirrors)
 for m in mirrors
-    @printf "%-40s centre = (%7.1f, %9.1f, %10.1f) mm, R = %9.1f mm\n" replace(m.name, r"^.*_lv|0x.*$" => "") (m.centre/mm)... m.radius/mm
+    @printf "%-38s centre = (%7.1f, %9.1f, %10.1f) mm, R = %9.1f mm\n" m.name (m.centre/mm)... m.radius/mm
 end
 
 # The two spherical mirrors of each half have the same centre of curvature, about 1.5 m upstream
 # of the interaction point. The radii of the flat mirrors are so large that we will treat each
 # one as a plane through the centre of its surface.
-#
-# We also *close* the Geom4hep geometry into a `GeometryModel`, which provides the navigation. In the
-# reconstruction we use it to find the path of each track in the C₄F₁₀ gas. The material of each
-# volume is identified by its index, which we get from the names of the materials.
-model, index = close_geometry(world; with_index=true)
-const gasIndices = Set(findall(m -> occursin(r"C4F10|R1RadiatorGas", m.name), index.materials))
 
 # ### Drawing the detector
 # Most of RICH1 is hidden by the iron of its magnetic shielding. For the drawings we keep only the
-# volumes that matter for the optics, placed with their transformations in a new world volume:
-# the mirrors, the quartz windows, the photodetector planes (with their MaPMTs) and the beam pipe.
-# Geom4hep colours the volumes by material and does not draw the light materials (gases and
-# foams), which include the carbon fibre of the spherical mirrors, so we draw these separately with
-# a colour that depends on the level in the hierarchy.
-const displayPattern = r"lvRich1Mirror1CarbonFibreInnerLayer|lvRich1Mirror2Seg\d\d|lvRich1GQuartzW|lvRich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
-displayWorld() = Volume{Float64}("Display", Box{Float64}(1.5m, 3m, 3m), rich1vol.material)
-function displayVolumes!(display, vol, t=one(Transformation3D{Float64}))
-    for d in vol.daughters
-        dt = d.transformation * t
-        if occursin(displayPattern, d.volume.label)
-            place_daughter!(display, dt, d.volume)
-        else
-            displayVolumes!(display, d.volume, dt)
+# volumes that matter for the optics: the mirrors, the quartz windows, the photodetector planes
+# (with their MaPMTs) and the beam pipe. We make all the other volumes invisible with
+# `G4VisAttributes`, walking the tree down to the volumes that we keep. The mirrors are given a
+# colour, because the carbon fibre of the spherical mirrors is too light to be drawn by default;
+# the other volumes keep the default colour of their material.
+const displayPattern = r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
+function setVisibility!(lv, visited=Set{String}())
+    name = String(GetName(lv))
+    name in visited && return
+    push!(visited, name)
+    if occursin(r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d", name)
+        SetVisAttributes(lv, G4VisAttributes(true, G4Colour(0.6, 0.7, 0.8, 1.0)))
+    elseif !occursin(displayPattern, name)
+        SetVisAttributes(lv, G4VisAttributes(false))
+        for i in 0:Int(GetNoDaughters(lv))-1
+            setVisibility!(GetLogicalVolume(GetDaughter(lv, i))[], visited)
         end
     end
-    return display
 end
-optics = displayVolumes!(displayWorld(), world)
-sphericals = displayWorld()
-foreach(d -> occursin("Mirror1", d.volume.label) && place_daughter!(sphericals, d.transformation, d.volume), optics.daughters)
+setVisibility!(worldLV)
 
 function drawRich1!(s; kwargs...)
-    Geom4hep.draw!(s, optics; maxlevel=6, kwargs...)
-    Geom4hep.draw!(s, sphericals; colorby=:level, kwargs...)
+    draw!(s, worldLV; kwargs...)
     cam3d!(s.scene; eyeposition=Vec3f(-5m, 0.5m, 1.6m), lookat=Vec3f(0, 0, 1.6m), upvector=Vec3f(0, 1, 0), center=false)
 end
 
-# The beam goes from left to right (along z). The spherical mirrors (light grey) are at the
-# downstream end, close to the beam pipe. They reflect the light upstream onto the flat mirrors,
-# which send it to the photodetector planes through the quartz windows (orange), at the top and
-# at the bottom.
+# The beam goes from left to right (along z). The spherical mirrors are at the downstream end,
+# close to the beam pipe. They reflect the light upstream onto the flat mirrors, which send it to
+# the photodetector planes through the quartz windows (orange), at the top and at the bottom.
 fig = Figure(size=(1000, 900))
 s = LScene(fig[1,1], show_axis=false)
 drawRich1!(s)
@@ -331,8 +344,11 @@ mutable struct RICHSimData <: G4JLSimulationData
     ##---Cached pointers----------------------------------------------------------------------------
     opticalphoton::CxxPtr{G4ParticleDefinition}
     photocathode::CxxPtr{G4LogicalVolume}
+    gases::Vector{CxxPtr{G4Material}}             ## radiator gases
     ##---Event data---------------------------------------------------------------------------------
     hits::Vector{Hit}
+    gasLength::Float64                             ## length of the primary track in the gas
+    gasCentre::Vec3{Float64}                       ## ∑ (centre of step) × (step length) in the gas
     paths::Dict{Int, Vector{Point3{Float64}}}     ## points of each track, when recordPaths is true
     detected::Set{Int}                             ## IDs of the tracks of detected photons
     recordPaths::Bool
@@ -340,8 +356,8 @@ mutable struct RICHSimData <: G4JLSimulationData
     tracks::Vector{Track}
     photons::Vector{Photon}
     eventHits::Vector{Vector{Hit}}                 ## hits of the first events, for the displays
-    RICHSimData() = new(CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL),
-                        Hit[], Dict(), Set{Int}(), false, Track[], Photon[], [])
+    RICHSimData() = new(CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL), [],
+                        Hit[], 0., zero(Vec3{Float64}), Dict(), Set{Int}(), false, Track[], Photon[], [])
 end
 
 # ## Reconstruction of the Cherenkov angle
@@ -350,24 +366,10 @@ end
 # photon was reflected by a spherical mirror at a point M₁ and by a flat mirror at a point M₂
 # before reaching D.
 #
-# The path of the track in the gas is found with the Geom4hep navigator: starting from the origin,
-# `compute_step` gives the distance to the next boundary along the track, and `material_index`
-# the material of the current volume. The emission point is the centre of the segments in the gas.
-function emissionDistance(track::Track)
-    p = Geom4hep.Point3{Float64}(0, 0, 0)
-    d = Geom4hep.Vector3{Float64}(track.direction...)
-    state, s, sum, len = locate(model, p), 0., 0., 0.
-    while in_world(state) && p[3] < 3m
-        step, next = compute_step(model, state, p, d, 10m)
-        if material_index(model, state) in gasIndices
-            sum += (s + step/2) * step
-            len += step
-        end
-        s, p, state = s + step, p + step * d, next
-    end
-    return sum / len
-end
-
+# The path of the track in the gas is measured in the stepping action, as it would be by the
+# tracking system: the emission point E is the centre of the steps of the primary track in the gas
+# (C₄F₁₀ or `R1RadiatorGas`, which has the same optical properties), weighted by their length.
+#
 # A flat mirror reflects the image of D: the light reflected by the flat mirror seems to come from
 # the image D′ of D with respect to the plane of the mirror. The reconstruction is then the same as
 # for a single spherical mirror (as in the [RICH](RICH.md) example): the reflection point M₁ is
@@ -396,9 +398,8 @@ end
 # of the hit: for each one we find M₁, and the point M₂ where the line M₁ → D′ crosses the plane of
 # the mirror. We keep the mirror for which M₂ is the closest to the centre of its surface.
 # The Cherenkov angle is the angle between the photon (E → M₁) and the track.
-function cherenkovAngle(track::Track, hit::Hit, s::Float64)
+function cherenkovAngle(track::Track, hit::Hit, E::Vec3{Float64})
     t = track.direction
-    E = s * t
     D = Vec3{Float64}(hit.position...)
     sph = sphericalMirrors[findfirst(m -> sign(m.centre[2]) == sign(D[2]), sphericalMirrors)]
     best, M₁ = Inf, E
@@ -423,18 +424,20 @@ function expectedAngle(n, m, p)
 end
 
 # ## Define the User Actions
-# - **beginrun** finds the optical photon definition and the logical volume of the photocathodes,
-#   used in every step
-# - **beginevent** clears the hits (and the photon paths)
+# - **beginrun** finds the optical photon definition, the logical volume of the photocathodes and
+#   the gas materials, used in every step
+# - **beginevent** clears the hits, the path in the gas (and the paths of the tracks)
 # - **pretrackaction** starts a new path when the paths are recorded (for the event display)
-# - **stepaction** records an optical photon that has entered a photocathode (the step starts in the
-#   photocathode). It is detected with a probability equal to the quantum efficiency at its
-#   energy, and is killed in any case.
+# - **stepaction** accumulates the steps of the primary track in the gas, and records an optical
+#   photon that has entered a photocathode (the step starts in the photocathode). The photon is
+#   detected with a probability equal to the quantum efficiency at its energy, and is killed in
+#   any case.
 # - **endevent** reconstructs the Cherenkov angle of the hits and stores the results
 function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.opticalphoton = FindParticle("opticalphoton")
-    data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), "_dd_Geometry_BeforeMagnetRegion_Rich1_lvRichPMTPhCathode", false)
+    data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRichPMTPhCathode", false)
+    data.gases = [G4Material!GetMaterial("_dd_Materials_RichMaterials_" * name) for name in ("C4F10", "R1RadiatorGas")]
     empty!(data.tracks)
     empty!(data.photons)
     empty!(data.eventHits)
@@ -446,6 +449,7 @@ function beginevent(evt::G4Event, app::G4JLApplication)::Nothing
     empty!(data.hits)
     empty!(data.paths)
     empty!(data.detected)
+    data.gasLength, data.gasCentre = 0., zero(Vec3{Float64})
     return
 end
 
@@ -464,6 +468,12 @@ function stepaction(step::G4Step, app::G4JLApplication)::Nothing
     if data.recordPaths
         p = GetPosition(GetPostStepPoint(step))[]
         push!(data.paths[GetTrackID(track)], Point3{Float64}(x(p), y(p), z(p)))
+    end
+    if GetTrackID(track) == 1 && GetMaterial(pre) in data.gases
+        len = GetStepLength(step)
+        data.gasLength += len
+        data.gasCentre += len * (vector(GetPosition(pre)[]) + vector(GetPosition(GetPostStepPoint(step))[])) / 2
+        return
     end
     GetParticleDefinition(track) == data.opticalphoton || return
     pv = GetPhysicalVolume(pre)
@@ -486,12 +496,13 @@ function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     track = Track(gen.particle, gen.mass, gen.momentum, gen.direction)
     push!(data.tracks, track)
     ievt = length(data.tracks)
-    s = emissionDistance(track)
+    length(data.eventHits) < 100 && push!(data.eventHits, copy(data.hits))
+    data.gasLength > 0 || return                   ## the track did not cross the gas
+    E = data.gasCentre / data.gasLength
     for hit in data.hits
         θtrue = acos(clamp(dot(hit.direction, track.direction), -1., 1.))
-        push!(data.photons, Photon(ievt, cherenkovAngle(track, hit, s), θtrue, hit.energy, hit.primary))
+        push!(data.photons, Photon(ievt, cherenkovAngle(track, hit, E), θtrue, hit.energy, hit.primary))
     end
-    length(data.eventHits) < 100 && push!(data.eventHits, copy(data.hits))
     return
 end
 
@@ -525,7 +536,7 @@ data.recordPaths = false
 
 fig = Figure(size=(1000, 900))
 s = LScene(fig[1,1], show_axis=false)
-drawRich1!(s; alpha=0.3)
+drawRich1!(s; transparency=true, alpha=0.3)
 for (id, path) in data.paths
     if id == 1
         lines!(s, path, color=:red, linewidth=2)
@@ -564,10 +575,10 @@ nfired = count(t -> expectedAngle(nGas, t.mass, t.momentum) > 0, tracks)
 # δ electrons) are shown in orange. The limits of the plots are the projections of the
 # photodetector support frames.
 function frameLimits(side)
-    d = only(d for d in optics.daughters if occursin("PhDetSupFrame", d.volume.label) &&
-                                            sign(toworld((0, 0, 0), d.transformation)[2]) == side)
-    lo, hi = extent(d.volume.shape)
-    corners = [toworld((a, b, c), d.transformation) for a in (lo[1], hi[1]), b in (lo[2], hi[2]), c in (lo[3], hi[3])]
+    p = only(p for p in findPlacements(worldLV, r"PhDetSupFrame") if sign(p.T[2]) == side)
+    lo, hi = G4ThreeVector(), G4ThreeVector()
+    BoundingLimits(p.solid[], lo, hi)
+    corners = [p.R * Vec3(a, b, c) + p.T for a in (x(lo), x(hi)), b in (y(lo), y(hi)), c in (z(lo), z(hi))]
     return extrema(c -> c[1], corners), extrema(c -> c[2], corners)
 end
 
