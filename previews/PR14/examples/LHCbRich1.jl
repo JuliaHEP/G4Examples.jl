@@ -1,8 +1,6 @@
 using Geant4
 using Geant4.SystemOfUnits
 using Geant4.PhysicalConstants
-using Geom4hep: Geom4hep, read_gdml, close_geometry, locate, compute_step, in_world, material_index,
-                Volume, Box, Transformation3D, place_daughter!, extent
 using FHist, GeometryBasics, Printf, Downloads
 using LinearAlgebra: dot, normalize, norm      ## Geant4 also exports `dot`
 using GLMakie
@@ -49,33 +47,48 @@ ax3 = Axis(fig[1,3], title="Quantum efficiency", xlabel="Photon energy [eV]", yl
 lines!(ax3, energies/eV, quantumEfficiency.(energies))
 display(fig)
 
-struct Rich1Detector <: G4JLDetector
-    gdmlfile::String
-    master::String                 ## name of the logical volume to take
-    position::Float64              ## z of the volume in LHCb
+parser = G4GDMLParser()
+try
+    Read(parser, rich1file, false)
+catch e
+    @info "Ignored exception while reading $(rich1file): $e"
 end
-Rich1Detector(gdmlfile) = Rich1Detector(gdmlfile, "_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1Master", 1.5m)
+const prefix = "_dd_Geometry_BeforeMagnetRegion_Rich1_"
+master = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRich1Master", false)
+worldLV = G4LogicalVolume(move!(G4Box("World", 1.5m, 3m, 3m)), GetMaterial(master), "World")
+G4PVPlacement(nothing, G4ThreeVector(0, 0, 1.5m), master[], "Rich1Master", worldLV, false, 0, false)
+worldPV = G4PVPlacement(nothing, G4ThreeVector(), worldLV, "World", nothing, false, 0, false)
 
-function construct(det::Rich1Detector)::CxxPtr{G4VPhysicalVolume}
-    parser = G4GDMLParser()
-    try
-        Read(parser, det.gdmlfile, false)
-    catch e
-        @info "Ignored exception while reading $(det.gdmlfile): $e"
-    end
-    master = GetVolume(G4LogicalVolumeStore!GetInstance(), det.master, false)
-    worldLV = G4LogicalVolume(move!(G4Box("World", 1.5m, 3m, 3m)), GetMaterial(master), "World")
-    G4PVPlacement(nothing, G4ThreeVector(0, 0, det.position), master[], "Rich1Master", worldLV, false, 0, false)
-    return G4PVPlacement(nothing, G4ThreeVector(), worldLV, "World", nothing, false, 0, false)
+struct Rich1Detector <: G4JLDetector
+    world::G4PVPlacement
 end
+construct(det::Rich1Detector)::CxxPtr{G4VPhysicalVolume} = det.world
 Geant4.getConstructor(::Rich1Detector) = construct
 
-rich1 = Rich1Detector(rich1file)
+rich1 = Rich1Detector(worldPV)
 
-lhcb = read_gdml(rich1file, Float64)
-rich1vol = only(d.volume for d in lhcb.daughters if occursin("lvRich1Master", d.volume.label))
-world = Volume{Float64}("World", Box{Float64}(1.5m, 3m, 3m), rich1vol.material)
-place_daughter!(world, Transformation3D{Float64}(0, 0, rich1.position), rich1vol)
+struct Placement
+    name::String
+    solid::CxxPtr{G4VSolid}
+    R::Mat3{Float64}               ## rotation in the world
+    T::Vec3{Float64}               ## translation in the world
+end
+rotation(r) = Mat3{Float64}(xx(r), yx(r), zx(r), xy(r), yy(r), zy(r), xz(r), yz(r), zz(r))  ## by columns
+vector(v) = Vec3{Float64}(x(v), y(v), z(v))
+
+function findPlacements(lv, pattern, R=one(Mat3{Float64}), T=zero(Vec3{Float64}), found=Placement[])
+    name = String(GetName(lv))
+    if occursin(pattern, name)
+        push!(found, Placement(name, GetSolid(lv), R, T))
+    else
+        for i in 0:Int(GetNoDaughters(lv))-1
+            pv = GetDaughter(lv, i)[]
+            findPlacements(GetLogicalVolume(pv)[], pattern, R * rotation(GetObjectRotationValue(pv)),
+                           R * vector(GetObjectTranslation(pv)) + T, found)
+        end
+    end
+    return found
+end
 
 struct SphericalMirror
     name::String
@@ -84,49 +97,47 @@ struct SphericalMirror
     point::Vec3{Float64}           ## centre of the surface
 end
 
-primitive(s) = s isa Geom4hep.BooleanShape ? primitive(s.left) : s    ## the sphere of a boolean
-toworld(p, t) = Vec3{Float64}((Geom4hep.Point3{Float64}(p...) * t)...)
-
-function findMirrors(vol, t=one(Transformation3D{Float64}), mirrors=SphericalMirror[])
-    if occursin(r"Mirror1CarbonFibreInnerLayerQ\d|Mirror2Seg\d+", vol.label)
-        s = primitive(vol.shape)
-        θ, ϕ = s.θ₀ + s.Δθ/2, s.ϕ₀ + s.Δϕ/2
-        point = s.rmin .* (sin(θ)*cos(ϕ), sin(θ)*sin(ϕ), cos(θ))
-        push!(mirrors, SphericalMirror(vol.label, toworld((0, 0, 0), t), s.rmin, toworld(point, t)))
-    end
-    foreach(d -> findMirrors(d.volume, d.transformation * t, mirrors), vol.daughters)
-    return mirrors
+function sphere(solid)                             ## the G4Sphere of a solid, or of a boolean solid
+    type = String(GetEntityType(solid[]))
+    type == "G4Sphere" && return CxxRef{G4Sphere}(solid)
+    endswith(type, "Solid") && return sphere(GetConstituentSolid(CxxRef{G4BooleanSolid}(solid), 0))
+    error("$type is not a sphere")
 end
-mirrors = findMirrors(world)
+
+function SphericalMirror(p::Placement)
+    s = sphere(p.solid)
+    θ = GetStartThetaAngle(s) + GetDeltaThetaAngle(s)/2
+    ϕ = GetStartPhiAngle(s) + GetDeltaPhiAngle(s)/2
+    rmin = GetInnerRadius(s)
+    point = rmin * Vec3(sin(θ)*cos(ϕ), sin(θ)*sin(ϕ), cos(θ))
+    return SphericalMirror(replace(p.name, prefix => ""), p.T, rmin, p.R * point + p.T)
+end
+
+mirrors = SphericalMirror.(findPlacements(worldLV, r"Mirror1CarbonFibreInnerLayerQ\d|Mirror2Seg\d+"))
 sphericalMirrors = filter(m -> occursin("Mirror1", m.name), mirrors)
 flatMirrors = filter(m -> occursin("Mirror2", m.name), mirrors)
 for m in mirrors
-    @printf "%-40s centre = (%7.1f, %9.1f, %10.1f) mm, R = %9.1f mm\n" replace(m.name, r"^.*_lv|0x.*$" => "") (m.centre/mm)... m.radius/mm
+    @printf "%-38s centre = (%7.1f, %9.1f, %10.1f) mm, R = %9.1f mm\n" m.name (m.centre/mm)... m.radius/mm
 end
 
-model, index = close_geometry(world; with_index=true)
-const gasIndices = Set(findall(m -> occursin(r"C4F10|R1RadiatorGas", m.name), index.materials))
-
-const displayPattern = r"lvRich1Mirror1CarbonFibreInnerLayer|lvRich1Mirror2Seg\d\d|lvRich1GQuartzW|lvRich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
-displayWorld() = Volume{Float64}("Display", Box{Float64}(1.5m, 3m, 3m), rich1vol.material)
-function displayVolumes!(display, vol, t=one(Transformation3D{Float64}))
-    for d in vol.daughters
-        dt = d.transformation * t
-        if occursin(displayPattern, d.volume.label)
-            place_daughter!(display, dt, d.volume)
-        else
-            displayVolumes!(display, d.volume, dt)
+const displayPattern = r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
+function setVisibility!(lv, visited=Set{String}())
+    name = String(GetName(lv))
+    name in visited && return
+    push!(visited, name)
+    if occursin(r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d", name)
+        SetVisAttributes(lv, G4VisAttributes(true, G4Colour(0.6, 0.7, 0.8, 1.0)))
+    elseif !occursin(displayPattern, name)
+        SetVisAttributes(lv, G4VisAttributes(false))
+        for i in 0:Int(GetNoDaughters(lv))-1
+            setVisibility!(GetLogicalVolume(GetDaughter(lv, i))[], visited)
         end
     end
-    return display
 end
-optics = displayVolumes!(displayWorld(), world)
-sphericals = displayWorld()
-foreach(d -> occursin("Mirror1", d.volume.label) && place_daughter!(sphericals, d.transformation, d.volume), optics.daughters)
+setVisibility!(worldLV)
 
 function drawRich1!(s; kwargs...)
-    Geom4hep.draw!(s, optics; maxlevel=6, kwargs...)
-    Geom4hep.draw!(s, sphericals; colorby=:level, kwargs...)
+    draw!(s, worldLV; kwargs...)
     cam3d!(s.scene; eyeposition=Vec3f(-5m, 0.5m, 1.6m), lookat=Vec3f(0, 0, 1.6m), upvector=Vec3f(0, 1, 0), center=false)
 end
 
@@ -205,8 +216,11 @@ mutable struct RICHSimData <: G4JLSimulationData
     ##---Cached pointers----------------------------------------------------------------------------
     opticalphoton::CxxPtr{G4ParticleDefinition}
     photocathode::CxxPtr{G4LogicalVolume}
+    gases::Vector{CxxPtr{G4Material}}             ## radiator gases
     ##---Event data---------------------------------------------------------------------------------
     hits::Vector{Hit}
+    gasLength::Float64                             ## length of the primary track in the gas
+    gasCentre::Vec3{Float64}                       ## ∑ (centre of step) × (step length) in the gas
     paths::Dict{Int, Vector{Point3{Float64}}}     ## points of each track, when recordPaths is true
     detected::Set{Int}                             ## IDs of the tracks of detected photons
     recordPaths::Bool
@@ -214,23 +228,8 @@ mutable struct RICHSimData <: G4JLSimulationData
     tracks::Vector{Track}
     photons::Vector{Photon}
     eventHits::Vector{Vector{Hit}}                 ## hits of the first events, for the displays
-    RICHSimData() = new(CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL),
-                        Hit[], Dict(), Set{Int}(), false, Track[], Photon[], [])
-end
-
-function emissionDistance(track::Track)
-    p = Geom4hep.Point3{Float64}(0, 0, 0)
-    d = Geom4hep.Vector3{Float64}(track.direction...)
-    state, s, sum, len = locate(model, p), 0., 0., 0.
-    while in_world(state) && p[3] < 3m
-        step, next = compute_step(model, state, p, d, 10m)
-        if material_index(model, state) in gasIndices
-            sum += (s + step/2) * step
-            len += step
-        end
-        s, p, state = s + step, p + step * d, next
-    end
-    return sum / len
+    RICHSimData() = new(CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL), [],
+                        Hit[], 0., zero(Vec3{Float64}), Dict(), Set{Int}(), false, Track[], Photon[], [])
 end
 
 function reflectionPoint(E, D, C, R)
@@ -251,9 +250,8 @@ function reflectionPoint(E, D, C, R)
     return mirrorpoint((lo + hi) / 2)
 end
 
-function cherenkovAngle(track::Track, hit::Hit, s::Float64)
+function cherenkovAngle(track::Track, hit::Hit, E::Vec3{Float64})
     t = track.direction
-    E = s * t
     D = Vec3{Float64}(hit.position...)
     sph = sphericalMirrors[findfirst(m -> sign(m.centre[2]) == sign(D[2]), sphericalMirrors)]
     best, M₁ = Inf, E
@@ -279,7 +277,8 @@ end
 function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.opticalphoton = FindParticle("opticalphoton")
-    data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), "_dd_Geometry_BeforeMagnetRegion_Rich1_lvRichPMTPhCathode", false)
+    data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRichPMTPhCathode", false)
+    data.gases = [G4Material!GetMaterial("_dd_Materials_RichMaterials_" * name) for name in ("C4F10", "R1RadiatorGas")]
     empty!(data.tracks)
     empty!(data.photons)
     empty!(data.eventHits)
@@ -291,6 +290,7 @@ function beginevent(evt::G4Event, app::G4JLApplication)::Nothing
     empty!(data.hits)
     empty!(data.paths)
     empty!(data.detected)
+    data.gasLength, data.gasCentre = 0., zero(Vec3{Float64})
     return
 end
 
@@ -309,6 +309,12 @@ function stepaction(step::G4Step, app::G4JLApplication)::Nothing
     if data.recordPaths
         p = GetPosition(GetPostStepPoint(step))[]
         push!(data.paths[GetTrackID(track)], Point3{Float64}(x(p), y(p), z(p)))
+    end
+    if GetTrackID(track) == 1 && GetMaterial(pre) in data.gases
+        len = GetStepLength(step)
+        data.gasLength += len
+        data.gasCentre += len * (vector(GetPosition(pre)[]) + vector(GetPosition(GetPostStepPoint(step))[])) / 2
+        return
     end
     GetParticleDefinition(track) == data.opticalphoton || return
     pv = GetPhysicalVolume(pre)
@@ -331,12 +337,13 @@ function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     track = Track(gen.particle, gen.mass, gen.momentum, gen.direction)
     push!(data.tracks, track)
     ievt = length(data.tracks)
-    s = emissionDistance(track)
+    length(data.eventHits) < 100 && push!(data.eventHits, copy(data.hits))
+    data.gasLength > 0 || return                   ## the track did not cross the gas
+    E = data.gasCentre / data.gasLength
     for hit in data.hits
         θtrue = acos(clamp(dot(hit.direction, track.direction), -1., 1.))
-        push!(data.photons, Photon(ievt, cherenkovAngle(track, hit, s), θtrue, hit.energy, hit.primary))
+        push!(data.photons, Photon(ievt, cherenkovAngle(track, hit, E), θtrue, hit.energy, hit.primary))
     end
-    length(data.eventHits) < 100 && push!(data.eventHits, copy(data.hits))
     return
 end
 
@@ -364,7 +371,7 @@ data.recordPaths = false
 
 fig = Figure(size=(1000, 900))
 s = LScene(fig[1,1], show_axis=false)
-drawRich1!(s; alpha=0.3)
+drawRich1!(s; transparency=true, alpha=0.3)
 for (id, path) in data.paths
     if id == 1
         lines!(s, path, color=:red, linewidth=2)
@@ -391,10 +398,10 @@ nfired = count(t -> expectedAngle(nGas, t.mass, t.momentum) > 0, tracks)
 @printf "%.1f detected photons per track above threshold\n" length(primaries)/nfired
 
 function frameLimits(side)
-    d = only(d for d in optics.daughters if occursin("PhDetSupFrame", d.volume.label) &&
-                                            sign(toworld((0, 0, 0), d.transformation)[2]) == side)
-    lo, hi = extent(d.volume.shape)
-    corners = [toworld((a, b, c), d.transformation) for a in (lo[1], hi[1]), b in (lo[2], hi[2]), c in (lo[3], hi[3])]
+    p = only(p for p in findPlacements(worldLV, r"PhDetSupFrame") if sign(p.T[2]) == side)
+    lo, hi = G4ThreeVector(), G4ThreeVector()
+    BoundingLimits(p.solid[], lo, hi)
+    corners = [p.R * Vec3(a, b, c) + p.T for a in (x(lo), x(hi)), b in (y(lo), y(hi)), c in (z(lo), z(hi))]
     return extrema(c -> c[1], corners), extrema(c -> c[2], corners)
 end
 
