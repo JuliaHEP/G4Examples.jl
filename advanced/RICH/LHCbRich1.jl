@@ -7,7 +7,19 @@ using GLMakie
 
 url = "https://raw.githubusercontent.com/JuliaHEP/Geant4.jl/master/docs/src/examples/LHCb_Upgrade_fullLHCb.gdml"
 lhcbfile = joinpath(tempdir(), "LHCb_Upgrade_fullLHCb.gdml")
-isfile(lhcbfile) || Downloads.download(url, lhcbfile)
+function downloadWithRetry(url, file; attempts=5)
+    for attempt in 1:attempts
+        try
+            tmp = Downloads.download(url, file * ".part")
+            return mv(tmp, file; force=true)
+        catch e
+            attempt == attempts && rethrow()
+            @warn "Download of $url failed (attempt $attempt of $attempts), retrying" exception=e
+            sleep(10 * attempt)
+        end
+    end
+end
+isfile(lhcbfile) || downloadWithRetry(url, lhcbfile)
 gdml = read(lhcbfile, String);
 
 rich1file = joinpath(tempdir(), "LHCb_Rich1.gdml")
