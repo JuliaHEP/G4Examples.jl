@@ -59,10 +59,24 @@ using LinearAlgebra: dot, normalize, norm      ## Geant4 also exports `dot`
 
 # ## Getting the GDML file
 # The GDML file of the full LHCb detector (42 MB) is downloaded from the Geant4.jl repository, if it is
-# not already in the temporary directory.
+# not already in the temporary directory. The download is retried a few times, since it can stall,
+# and goes to a temporary file that is renamed when complete, so that an interrupted download is
+# never taken for the file.
 url = "https://raw.githubusercontent.com/JuliaHEP/Geant4.jl/master/docs/src/examples/LHCb_Upgrade_fullLHCb.gdml"
 lhcbfile = joinpath(tempdir(), "LHCb_Upgrade_fullLHCb.gdml")
-isfile(lhcbfile) || Downloads.download(url, lhcbfile)
+function downloadWithRetry(url, file; attempts=5)
+    for attempt in 1:attempts
+        try
+            tmp = Downloads.download(url, file * ".part")
+            return mv(tmp, file; force=true)
+        catch e
+            attempt == attempts && rethrow()
+            @warn "Download of $url failed (attempt $attempt of $attempts), retrying" exception=e
+            sleep(10 * attempt)
+        end
+    end
+end
+isfile(lhcbfile) || downloadWithRetry(url, lhcbfile)
 gdml = read(lhcbfile, String);
 
 # ### Optical surfaces
