@@ -243,6 +243,27 @@ in the propagator. On an Apple M2 with 8 threads:
 The time of the GPU includes the conversion of the photons and the copies to and from the GPU. The
 speedup of the run is limited by the rest of the Geant4 simulation.
 
+On a Linux server (lxplus) with an NVIDIA Tesla T4, with 10 000 events (about 4.3 million photons,
+100 batches on the GPU). Ranges over three runs: Float64 with 8 Julia threads, and Float32 with 8
+and with 1 Julia thread:
+
+| Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
+|---|---|---|---|---|
+| Geant4 tracking | 169–172 s | 36.4–37.5 µs | 1 | 1 |
+| Propagator, 1 thread | 82–86 s | 16.7–17.4 µs | 2.0–2.1 | 2.2 |
+| Propagator, 8 threads | 25 s | 3.3–3.4 µs | 6.8 | 11.0–11.2 |
+| Propagator, Tesla T4 GPU (Float64) | 34 s | 5.6 µs | 5.0 | 6.7 |
+| Propagator, Tesla T4 GPU (Float32) | 28–30 s | 4.3–4.5 µs | 5.7–6.1 | 8.0–8.8 |
+
+Geant4 without the optical photons takes 11 s. In Float32 the T4 is about 4 times faster than one
+thread and a bit slower than eight threads; the kernel alone takes about 2.8 µs per photon, the
+rest is the conversion of the photons and the copies. Float64 is only about 1.4 times slower than
+Float32, although the T4 computes 32 times slower in double precision: the kernel is limited by
+the many registers and the large stack per thread of the Geom4hep navigation, which limit the
+occupancy of the GPU, not by the arithmetic. The results on the GPU depend strongly on the GPU
+model. The T4 of an interactive lxplus node is shared with other users, and in some runs the same
+kernel was up to 3 times slower, so timings should be made on a dedicated GPU.
+
 Geant4 without the optical photons takes 0.3 s. A photon takes much longer than in the simple RICH
 geometry (about 0.6 µs). Most photons are emitted in `lvRich1SubMaster`, a boolean solid with 36
 daughters, and most of the time of a step is spent computing the distance to its boundary with the
