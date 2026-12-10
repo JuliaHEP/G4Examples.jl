@@ -2,6 +2,7 @@ using Geant4
 using Geant4.SystemOfUnits
 using Geant4.PhysicalConstants
 using GeometryBasics, Printf, Downloads
+using GLMakie
 using KernelAbstractions
 if Sys.isapple()
     using Metal
@@ -75,6 +76,20 @@ const qeTable = ([200., 230., 260., 300., 350., 400., 450., 500., 550., 600., 65
                  [0.0, 0.20, 0.30, 0.34, 0.35, 0.32, 0.25, 0.15, 0.07, 0.02, 0.0])
 quantumEfficiency(energy) = interpolate(qeTable, h_Planck * c_light / energy)
 
+property(material, name) = Dict(optics["_dd_Materials_RichMaterials_" * material])[name]
+mirror(name) = mirrors["_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1" * name]
+energies = range(1.5eV, 7.5eV, length=200)
+fig = Figure(size=(1000, 400))
+ax1 = Axis(fig[1,1], title="C₄F₁₀ refractive index", xlabel="Photon energy [eV]", ylabel="n - 1")
+lines!(ax1, energies/eV, property("C4F10", "RINDEX").(energies) .- 1)
+ax2 = Axis(fig[1,2], title="Mirror reflectivity", xlabel="Photon energy [eV]", ylabel="Reflectivity")
+lines!(ax2, energies/eV, mirror("Mirror1CarbonFibreInnerLayerQ0").(energies), label="Spherical")
+lines!(ax2, energies/eV, mirror("Mirror2Seg00").(energies), label="Flat")
+axislegend(ax2, position=:lb)
+ax3 = Axis(fig[1,3], title="Quantum efficiency", xlabel="Photon energy [eV]", ylabel="QE")
+lines!(ax3, energies/eV, quantumEfficiency.(energies))
+display(fig)
+
 parser = G4GDMLParser()
 try
     Read(parser, rich1file, false)
@@ -103,6 +118,11 @@ end
 
 mutable struct GunData <: G4JLGeneratorData
     gun::Union{Nothing, CxxPtr{G4ParticleGun}}
+    particles::Vector{String}
+    pmin::Float64
+    pmax::Float64
+    θmin::Float64
+    θmax::Float64
 end
 function RICHGunGenerator(; particles=["pi+", "kaon+", "proton"], pmin=2GeV, pmax=100GeV, θmin=30mrad, θmax=250mrad)
     function init(data::GunData, ::Any)
@@ -111,16 +131,17 @@ function RICHGunGenerator(; particles=["pi+", "kaon+", "proton"], pmin=2GeV, pma
     end
     function generate(evt::G4Event, data::GunData)::Nothing
         gun = data.gun
-        SetParticleByName(gun, rand(particles))
+        SetParticleByName(gun, rand(data.particles))
         mass = gun |> GetParticleDefinition |> GetPDGMass
-        momentum = pmin * (pmax/pmin)^rand()
-        cosθ = cos(θmin) - rand() * (cos(θmin) - cos(θmax))
+        momentum = data.pmin * (data.pmax/data.pmin)^rand()
+        cosθ = cos(data.θmin) - rand() * (cos(data.θmin) - cos(data.θmax))
         sinθ, ϕ = sqrt(1 - cosθ^2), 2π * rand()
         SetParticleEnergy(gun, sqrt(momentum^2 + mass^2) - mass)
         SetParticleMomentumDirection(gun, G4ThreeVector(sinθ * cos(ϕ), sinθ * sin(ϕ), cosθ))
         GeneratePrimaryVertex(gun, CxxPtr(evt))
     end
-    G4JLPrimaryGenerator("RICHGun", GunData(nothing); init_method=init, generate_method=generate)
+    G4JLPrimaryGenerator("RICHGun", GunData(nothing, particles, pmin, pmax, θmin, θmax);
+                         init_method=init, generate_method=generate)
 end
 
 include(joinpath(@__DIR__, "RICHTracer.jl"))
@@ -156,9 +177,13 @@ mutable struct RICHSimData <: G4JLSimulationData
     nGenerated::Int                                ## optical photons generated in the run
     nDetected::Int                                 ## optical photons detected in the run
     offloadTime::Float64                           ## time spent in the propagator
+    recordPaths::Bool                              ## record the event for the display
+    primaryPath::Vector{Point3{Float64}}           ## points of the primary track
+    eventPhotons::Vector{OpticalPhoton}            ## optical photons of the last event
     RICHSimData(; backend=nothing, batchSize=100) =
         new(:geant4, nothing, nothing, backend, batchSize, CxxPtr{G4ParticleDefinition}(C_NULL),
-            CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.)
+            CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.,
+            false, Point3{Float64}[], OpticalPhoton[])
 end
 
 function beginrun(run::G4Run, app::G4JLApplication)::Nothing
@@ -184,8 +209,12 @@ end
 
 function stepaction(step::G4Step, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
-    data.mode == :geant4 || return
     track = GetTrack(step)
+    if data.recordPaths && GetTrackID(track) == 1
+        isempty(data.primaryPath) && push!(data.primaryPath, Point3(toVec3(GetPosition(GetPreStepPoint(step))[])))
+        push!(data.primaryPath, Point3(toVec3(GetPosition(GetPostStepPoint(step))[])))
+    end
+    data.mode == :geant4 || return
     GetParticleDefinition(track) == data.opticalphoton || return
     post = GetPostStepPoint(step)
     GetStepStatus(post) == fGeomBoundary || return
@@ -226,13 +255,16 @@ function flush!(data::RICHSimData)
 end
 
 function beginevent(evt::G4Event, app::G4JLApplication)::Nothing
-    empty!(getSIMdata(app).optphotons)
+    data = getSIMdata(app)
+    empty!(data.optphotons)
+    empty!(data.primaryPath)
     return
 end
 
 function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.nEvents += 1
+    data.recordPaths && (data.eventPhotons = copy(data.optphotons))
     if data.mode == :gpu
         append!(data.pending, data.optphotons)
         data.nEvents % data.batchSize == 0 && flush!(data)
@@ -275,6 +307,56 @@ buildTracer(FT) = OpticalTracer{FT}(exported;
 data.tracer = buildTracer(Float64)
 isnothing(gpu) || (data.gputracer = todevice(gpu, buildTracer(T)))
 @printf "Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n" length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))
+
+const displayPattern = r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
+function setVisibility!(lv, visited=Set{String}())
+    name = String(GetName(lv))
+    name in visited && return
+    push!(visited, name)
+    if occursin(r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d", name)
+        SetVisAttributes(lv, G4VisAttributes(true, G4Colour(0.6, 0.7, 0.8, 1.0)))
+    elseif !occursin(displayPattern, name)
+        SetVisAttributes(lv, G4VisAttributes(false))
+        for i in 0:Int(GetNoDaughters(lv))-1
+            setVisibility!(GetLogicalVolume(GetDaughter(lv, i))[], visited)
+        end
+    end
+end
+setVisibility!(worldLV)
+
+function drawRich1!(s; kwargs...)
+    draw!(s, worldLV; kwargs...)
+    cam3d!(s.scene; eyeposition=Vec3f(-5m, 0.5m, 1.6m), lookat=Vec3f(0, 0, 1.6m), upvector=Vec3f(0, 1, 0), center=false)
+end
+
+gd = app.generator.data
+saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
+gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = ["pi+"], 20GeV, 20GeV, 150mrad, 150mrad
+data.mode, data.recordPaths = :offload, true
+beamOn(app, 1)
+data.recordPaths = false
+gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = saved
+
+paths, hits = Vector{Point3{Float64}}[], Point3{Float64}[]
+for photon in data.eventPhotons
+    path = Point3{Float64}[]
+    hit = propagate(data.tracer, photon; path)
+    if !isnothing(hit) && rand() < quantumEfficiency(photon.energy)
+        push!(paths, path)
+        push!(hits, hit)
+    end
+end
+@printf "%d optical photons, %d detected\n" length(data.eventPhotons) length(hits)
+
+fig = Figure(size=(1000, 900))
+s = LScene(fig[1,1], show_axis=false)
+drawRich1!(s; transparency=true, alpha=0.3)
+lines!(s, data.primaryPath, color=:red, linewidth=2)
+for path in paths
+    lines!(s, path, color=(:blue, 0.4), linewidth=1)
+end
+scatter!(s, hits, markersize=6, color=:yellow)
+display(fig)
 
 modes = [:geant4, :offload]
 Threads.nthreads() > 1 && push!(modes, :threads)
