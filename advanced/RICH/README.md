@@ -213,7 +213,10 @@ julia --project=. advanced/RICH/LHCbRich1.jl
 propagator of `RICHTracer.jl`, as in `RICHOffload.lit`, on one thread or on all the threads, and
 on a GPU if there is one (an NVIDIA GPU with CUDA, or an Apple GPU with Metal), with the kernel of
 `RICHTracerGPU.jl`. It compares the numbers of photons generated and detected, and the time spent,
-with Geant4 tracking. It does not reconstruct the Cherenkov angles.
+with Geant4 tracking. It does not reconstruct the Cherenkov angles. It plots the refractive index
+of the C₄F₁₀, the reflectivity of the spherical and flat mirrors and the quantum efficiency used by
+the propagator, and draws one event of a 20 GeV/c pion with the paths of the detected photons
+computed by the propagator (recorded with the `path` keyword of `propagate`).
 
 - The Geant4 geometry is exported to GDML and read by Geom4hep (2750 volumes).
 - The refractive indices and absorption lengths of the 7 optical materials, and the reflectivities
@@ -243,26 +246,36 @@ in the propagator. On an Apple M2 with 8 threads:
 The time of the GPU includes the conversion of the photons and the copies to and from the GPU. The
 speedup of the run is limited by the rest of the Geant4 simulation.
 
-On a Linux server (lxplus) with an NVIDIA Tesla T4, with 10 000 events (about 4.3 million photons,
-100 batches on the GPU). Ranges over three runs: Float64 with 8 Julia threads, and Float32 with 8
-and with 1 Julia thread:
+On a dedicated Linux server with an NVIDIA Tesla T4, with 500 events (about 210 000 photons, 5
+batches on the GPU), and 1, 8 or 16 Julia threads. Ranges over 11 runs (2 to 4 runs per
+configuration). The speedup of the photons is computed with respect to 33 µs per photon, the time
+of Geant4 in the runs with 1 and 8 Julia threads:
 
-| Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
-|---|---|---|---|---|
-| Geant4 tracking | 169–172 s | 36.4–37.5 µs | 1 | 1 |
-| Propagator, 1 thread | 82–86 s | 16.7–17.4 µs | 2.0–2.1 | 2.2 |
-| Propagator, 8 threads | 25 s | 3.3–3.4 µs | 6.8 | 11.0–11.2 |
-| Propagator, Tesla T4 GPU (Float64) | 34 s | 5.6 µs | 5.0 | 6.7 |
-| Propagator, Tesla T4 GPU (Float32) | 28–30 s | 4.3–4.5 µs | 5.7–6.1 | 8.0–8.8 |
+| Mode | Time of the run | Time per photon | Speedup of the photons |
+|---|---|---|---|
+| Geant4 tracking | 7.6–8.6 s | 32.4–35.6 µs | 1 |
+| Propagator, 1 thread | 3.8–4.3 s | 14.9–16.2 µs | 2.0–2.2 |
+| Propagator, 8 threads | 1.4–1.6 s | 3.3 µs | 10 |
+| Propagator, 16 threads | 1.3 s | 2.1–2.2 µs | 15 |
+| Tesla T4 GPU (Float32), 1 Julia thread | 1.2 s | 2.5–2.6 µs | 13 |
+| Tesla T4 GPU (Float32), 8 or 16 Julia threads | 1.3–1.8 s | 2.8–4.8 µs | 7–12 |
+| Tesla T4 GPU (Float64), 1 Julia thread | 1.6–1.8 s | 4.3–4.9 µs | 7–8 |
+| Tesla T4 GPU (Float64), 8 or 16 Julia threads | 1.7–1.8 s | 4.8–5.2 µs | 6–7 |
 
-Geant4 without the optical photons takes 11 s. In Float32 the T4 is about 4 times faster than one
-thread and a bit slower than eight threads; the kernel alone takes about 2.8 µs per photon, the
-rest is the conversion of the photons and the copies. Float64 is only about 1.4 times slower than
-Float32, although the T4 computes 32 times slower in double precision: the kernel is limited by
-the many registers and the large stack per thread of the Geom4hep navigation, which limit the
-occupancy of the GPU, not by the arithmetic. The results on the GPU depend strongly on the GPU
-model. The T4 of an interactive lxplus node is shared with other users, and in some runs the same
-kernel was up to 3 times slower, so timings should be made on a dedicated GPU.
+Geant4 without the optical photons takes 0.7–0.9 s. In the runs with 16 Julia threads, Geant4
+itself was slower (42–46 µs per photon), although it runs on one thread.
+
+- In Float32, with one Julia thread, the T4 is about 6 times faster than one CPU thread and faster
+  than eight threads, but a bit slower than sixteen threads.
+- With 8 or 16 Julia threads, the times of the GPU vary much more from run to run (2.8–4.8 µs per
+  photon). The kernel is the same, so the difference is probably on the host side: the conversion
+  of the photons, the copies, and the garbage collector.
+- Float64 is only about 1.8 times slower than Float32, although the T4 computes 32 times slower in
+  double precision. The kernel is limited by the many registers and the large stack per thread of
+  the Geom4hep navigation, which limit the occupancy of the GPU, not by the arithmetic.
+- The results on the GPU depend strongly on the GPU model. On the shared T4 of an interactive
+  lxplus node, the same kernel was up to 3 times slower in some runs, so timings should be made on
+  a dedicated GPU.
 
 Geant4 without the optical photons takes 0.3 s. A photon takes much longer than in the simple RICH
 geometry (about 0.6 µs). Most photons are emitted in `lvRich1SubMaster`, a boolean solid with 36
