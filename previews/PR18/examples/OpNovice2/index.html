@@ -489,7 +489,7 @@ end</code></pre><pre><code class="nohighlight hljs">stepaction (generic function
                       pretrackaction_method = pretrackaction,    ## pre-tracking action (reset track state)
                       beginrunaction_method = beginrun,          ## begin-run action (reset counters and histograms)
                       endrunaction_method = endrun               ## end-run action (print summary)
-                      )</code></pre><pre><code class="nohighlight hljs">Geant4.G4JLApplication{Main.var&quot;##142&quot;.OpDetector, Main.var&quot;##142&quot;.OpNovice2SimData}(Geant4.G4RunManagerAllocated(Ptr{Nothing}(0x000000001ef405c0)), Main.var&quot;##142&quot;.OpDetector
+                      )</code></pre><pre><code class="nohighlight hljs">Geant4.G4JLApplication{Main.var&quot;##142&quot;.OpDetector, Main.var&quot;##142&quot;.OpNovice2SimData}(Geant4.G4RunManagerAllocated(Ptr{Nothing}(0x00000000167902d0)), Main.var&quot;##142&quot;.OpDetector
   worldHalfSize: Float64 10000.0
   tankHalfSize: Float64 1000.0
   worldMaterial: String &quot;G4_AIR&quot;
@@ -506,7 +506,7 @@ end</code></pre><pre><code class="nohighlight hljs">stepaction (generic function
   surfaceFinish: Geant4.G4OpticalSurfaceFinish Geant4.G4OpticalSurfaceFinish(0x00000003)
   surfaceSigmaAlpha: Float64 0.2
   surfacePolish: Float64 1.0
-, Main.var&quot;##142&quot;.OpNovice2SimData[Main.var&quot;##142&quot;.OpNovice2SimData(false, true, CxxWrap.CxxWrapCore.CxxPtr{Geant4.G4ParticleDefinition}(Ptr{Geant4.G4ParticleDefinition}(0x00007391aa70c7b0)), CxxWrap.CxxWrapCore.CxxPtr{Geant4.G4OpBoundaryProcess}(Ptr{Geant4.G4OpBoundaryProcess}(0x00007391aa70c7b0)), false, 127069466970032, #undef, 6.2780658265252e-310, nothing, 6.27806850693566e-310, 6.27806850693566e-310, 6.27800088386083e-310, 6.27800088386716e-310, 6.278000883879e-310, 6.278000883879e-310, 127069394156416, 127069466970032, 127069521222144, 127069521222144, 127068152516368, 127068152516384, 127068152516544, 127068152516544, 127069394156432, 127069466970032, #undef, #undef)], Geant4.G4JLPrimaryGenerator{Main.var&quot;##142&quot;.OpGunData}(&quot;OpGun&quot;, Main.var&quot;##142&quot;.OpGunData
+, Main.var&quot;##142&quot;.OpNovice2SimData[Main.var&quot;##142&quot;.OpNovice2SimData(false, true, CxxWrap.CxxWrapCore.CxxPtr{Geant4.G4ParticleDefinition}(Ptr{Geant4.G4ParticleDefinition}(0x000079f0c0dfc440)), CxxWrap.CxxWrapCore.CxxPtr{Geant4.G4OpBoundaryProcess}(Ptr{Geant4.G4OpBoundaryProcess}(0x000079f0c130d0a0)), false, 134074962036880, #undef, 6.6241848615604e-310, nothing, 6.6241819352973e-310, 6.6241821977126e-310, 6.6241819352973e-310, 6.6241821977189e-310, 6.6241819352973e-310, 6.62418486157305e-310, 134074935002176, 134074962036880, 134074935002176, 134074940313760, 134074935002176, 134074962036880, 134074935002176, 134074994230400, 134074935002176, 134074940313552, #undef, #undef)], Geant4.G4JLPrimaryGenerator{Main.var&quot;##142&quot;.OpGunData}(&quot;OpGun&quot;, Main.var&quot;##142&quot;.OpGunData
   gun: Nothing nothing
   particle: String &quot;e-&quot;
   energy: Float64 1.0
@@ -622,35 +622,35 @@ Average number of OpAbsorption per event: 0.51
 
 Surface events (on +X surface, maximum one per photon) this run:
 # of primary particles:        100000
-OpAbsorption before surface:      264
-Total # of surface events:      99736
+OpAbsorption before surface:      283
+Total # of surface events:      99717
 Unaccounted for:                    0
 
 Surface events by process:
-  FresnelRefraction                         49596
-  FresnelReflection                          1392
-  TotalInternalReflection                   48748
- Sum:                           99736
+  FresnelRefraction                         49283
+  FresnelReflection                          1469
+  TotalInternalReflection                   48965
+ Sum:                           99717
  Unaccounted for:                   0
 ---------------------------------
 Polarization of primary optical photons: 0.0 deg.
-Reflectance shows a minimum at: 35.5 +/- 1.5 deg. Expected Brewster angle: 35.71 deg.
+Reflectance shows a minimum at: 34.8 +/- 2.0 deg. Expected Brewster angle: 35.71 deg.
 Fresnel transmission goes to 0 at: 45.5 +/- 0.5 deg. Expected: 45.96 deg.
 
  Histogram statistics for the entire run:
 
- Boundary process status: mean = 2.9915; rms = 0.992961 (Status code)
- X momentum dir of backward-going photons: mean = -0.378725; rms = 0.2143 (Direction cosine)
- Y momentum dir of backward-going photons: mean = 0.00319996; rms = 0.636443 (Direction cosine)
- Z momentum dir of backward-going photons: mean = 0.00392437; rms = 0.636987 (Direction cosine)
- X momentum dir of forward-going photons: mean = 0.768938; rms = 0.225261 (Direction cosine)
- Y momentum dir of forward-going photons: mean = -0.00026615; rms = 0.424515 (Direction cosine)
- Z momentum dir of forward-going photons: mean = -0.000120211; rms = 0.42268 (Direction cosine)
- X momentum dir of Fresnel-refracted photons: mean = 0.768938; rms = 0.225261 (Direction cosine)
- Y momentum dir of Fresnel-refracted photons: mean = -0.00026615; rms = 0.424515 (Direction cosine)
- Z momentum dir of Fresnel-refracted photons: mean = -0.000120211; rms = 0.42268 (Direction cosine)
- Fresnel-reflected photons: mean = 30.1286; rms = 17.0031 (Angle [deg])
- Total internal reflected photons: mean = 67.975; rms = 12.6714 (Angle [deg])
+ Boundary process status: mean = 2.99681; rms = 0.992602 (Status code)
+ X momentum dir of backward-going photons: mean = -0.381607; rms = 0.21461 (Direction cosine)
+ Y momentum dir of backward-going photons: mean = -0.000831423; rms = 0.6363 (Direction cosine)
+ Z momentum dir of backward-going photons: mean = 0.00173482; rms = 0.635341 (Direction cosine)
+ X momentum dir of forward-going photons: mean = 0.769415; rms = 0.224669 (Direction cosine)
+ Y momentum dir of forward-going photons: mean = 0.00149344; rms = 0.422381 (Direction cosine)
+ Z momentum dir of forward-going photons: mean = 0.00227419; rms = 0.424037 (Direction cosine)
+ X momentum dir of Fresnel-refracted photons: mean = 0.769415; rms = 0.224669 (Direction cosine)
+ Y momentum dir of Fresnel-refracted photons: mean = 0.00149344; rms = 0.422381 (Direction cosine)
+ Z momentum dir of Fresnel-refracted photons: mean = 0.00227419; rms = 0.424037 (Direction cosine)
+ Fresnel-reflected photons: mean = 30.7056; rms = 16.7995 (Angle [deg])
+ Total internal reflected photons: mean = 67.8217; rms = 12.6824 (Angle [deg])
 </code></pre><p>Define a function to plot the fraction of refracted and reflected photons as a function of the incident angle. If a function <code>expected(θ)</code> is given, the expected reflectance is drawn on top.</p><pre><code class="language-julia hljs">function plot_fresnel(data::OpNovice2SimData; title=&quot;&quot;, expected=nothing)
     (; histos, polarization) = data
     img = plot(title=&quot;$title polarization angle $(round(polarization/deg)) deg&quot;, xlabel=&quot;Incident angle [deg]&quot;,
@@ -1011,24 +1011,24 @@ LUT - data file: PolishedLumirror.z read in!
     total = sum(values(procs))
     line = join([&quot;$(STATUS_NAMES[s]) $(round(100*n/total, digits=1))&quot; for (s, n) in sort(collect(procs), by=last, rev=true)], &quot;, &quot;)
     @printf &quot;%-30s %s\n&quot; label line
-end</code></pre><pre><code class="nohighlight hljs">unified ground                 FresnelRefraction 75.2, Transmission 9.8, Absorption 9.5, LambertianReflection 3.3, Detection 1.1, BackScattering 0.4, SpikeReflection 0.4, LobeReflection 0.4
-unified polished               FresnelRefraction 77.9, Transmission 10.6, Absorption 8.9, FresnelReflection 1.5, Detection 1.1
-unified polished rough         FresnelRefraction 78.2, Transmission 9.8, Absorption 9.1, LambertianReflection 1.8, Detection 1.1
+end</code></pre><pre><code class="nohighlight hljs">unified ground                 FresnelRefraction 75.1, Transmission 9.7, Absorption 9.5, LambertianReflection 3.4, Detection 1.1, SpikeReflection 0.4, BackScattering 0.4, LobeReflection 0.4
+unified polished               FresnelRefraction 77.8, Transmission 10.5, Absorption 9.0, FresnelReflection 1.5, Detection 1.2
+unified polished rough         FresnelRefraction 78.3, Transmission 9.9, Absorption 8.9, LambertianReflection 1.8, Detection 1.0
 unified polishedfrontpainted   SpikeReflection 80.1, Transmission 9.9, Absorption 9.1, Detection 0.9
-unified groundfrontpainted     LambertianReflection 79.5, Transmission 10.3, Absorption 9.2, Detection 1.0
-unified polishedbackpainted    FresnelRefraction 79.5, Transmission 10.0, Absorption 9.2, Detection 1.2, LambertianReflection 0.1, BackScattering 0.1, SpikeReflection 0.0
-unified groundbackpainted      FresnelRefraction 75.3, Transmission 12.2, Absorption 10.9, Detection 1.2, LambertianReflection 0.3, LobeReflection 0.0, SpikeReflection 0.0
+unified groundfrontpainted     LambertianReflection 79.6, Transmission 10.3, Absorption 9.2, Detection 1.0
+unified polishedbackpainted    FresnelRefraction 79.4, Transmission 9.9, Absorption 9.2, Detection 1.2, LambertianReflection 0.1, BackScattering 0.0, SpikeReflection 0.0
+unified groundbackpainted      FresnelRefraction 75.3, Transmission 12.2, Absorption 10.9, Detection 1.2, LambertianReflection 0.3, LobeReflection 0.0, BackScattering 0.0, SpikeReflection 0.0
 unified metal polished         SpikeReflection 79.9, Transmission 10.2, Absorption 8.8, Detection 1.1
 unified metal ground           LambertianReflection 56.5, Transmission 9.8, Absorption 8.8, BackScattering 8.2, LobeReflection 8.0, SpikeReflection 7.6, Detection 1.0
-glisur polished                FresnelRefraction 78.1, Transmission 10.4, Absorption 9.0, FresnelReflection 1.5, Detection 1.1
-glisur polished rough          FresnelRefraction 78.6, Transmission 9.7, Absorption 9.0, LambertianReflection 1.6, Detection 1.0
-glisur ground                  FresnelRefraction 62.2, TotalInternalReflection 14.3, Transmission 10.4, Absorption 8.8, FresnelReflection 3.4, Detection 1.0
-glisur polishedfrontpainted    SpikeReflection 80.3, Transmission 9.7, Absorption 9.1, Detection 0.8
-glisur polishedbackpainted     FresnelRefraction 79.9, Transmission 10.2, Absorption 8.9, Detection 0.9, FresnelReflection 0.1
+glisur polished                FresnelRefraction 78.4, Transmission 10.4, Absorption 8.7, FresnelReflection 1.6, Detection 1.0
+glisur polished rough          FresnelRefraction 78.8, Transmission 9.7, Absorption 8.8, LambertianReflection 1.9, Detection 0.9
+glisur ground                  FresnelRefraction 61.7, TotalInternalReflection 14.5, Transmission 10.4, Absorption 8.8, FresnelReflection 3.6, Detection 1.0
+glisur polishedfrontpainted    SpikeReflection 80.3, Transmission 9.7, Absorption 9.2, Detection 0.8
+glisur polishedbackpainted     FresnelRefraction 79.9, Transmission 10.0, Absorption 9.1, Detection 0.9, FresnelReflection 0.1
 glisur groundfrontpainted      LambertianReflection 80.0, Transmission 9.8, Absorption 9.0, Detection 1.2
-glisur groundbackpainted       FresnelRefraction 76.5, Transmission 11.6, Absorption 10.4, Detection 1.0, FresnelReflection 0.5
-glisur metal polished          SpikeReflection 80.2, Transmission 9.7, Absorption 9.0, Detection 1.1
-glisur metal ground            LobeReflection 79.8, Transmission 10.1, Absorption 9.2, Detection 0.9
+glisur groundbackpainted       FresnelRefraction 76.5, Transmission 11.5, Absorption 10.4, Detection 1.1, FresnelReflection 0.5
+glisur metal polished          SpikeReflection 80.3, Transmission 9.7, Absorption 9.0, Detection 1.1
+glisur metal ground            LobeReflection 79.7, Transmission 10.1, Absorption 9.3, Detection 0.9
 DAVIS RoughTeflon_LUT          LobeReflection 95.7, Absorption 3.8, Detection 0.5
 DAVIS Detector_LUT             Absorption 89.0, Detection 9.8, LobeReflection 1.2
 LUT polishedlumirrorair        PolishedLumirrorAirReflection 80.2, Transmission 9.9, Absorption 8.9, Detection 1.0
@@ -1046,4 +1046,4 @@ LUT polishedlumirrorair        PolishedLumirrorAirReflection 80.2, Transmission 
     end
     return img
 end
-img = plot_boundary(results)</code></pre><p><img src="../OpNovice2-68.png" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../GPS/">« Extended/GPS Example</a><a class="docs-footer-nextpage" href="../RE03/">Extended/RE03 Example »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 10 December 2026 10:42">Thursday 10 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+img = plot_boundary(results)</code></pre><p><img src="../OpNovice2-68.png" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../GPS/">« Extended/GPS Example</a><a class="docs-footer-nextpage" href="../RE03/">Extended/RE03 Example »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 10 December 2026 11:44">Thursday 10 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

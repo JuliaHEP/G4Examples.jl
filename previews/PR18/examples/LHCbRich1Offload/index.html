@@ -288,14 +288,14 @@ buildTracer(FT) = OpticalTracer{FT}(exported;
                       detectors = [prefix * &quot;lvRichPMTPhCathode&quot;])
 data.tracer = buildTracer(Float64)
 isnothing(gpu) || (data.gputracer = todevice(gpu, buildTracer(T)))
-@printf &quot;Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n&quot; length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))</code></pre><pre><code class="nohighlight hljs">G4GDML: Writing &#39;/tmp/jl_4dCjoxGjOn.gdml&#39;...
+@printf &quot;Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n&quot; length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))</code></pre><pre><code class="nohighlight hljs">G4GDML: Writing &#39;/tmp/jl_vCvAF6z0FG.gdml&#39;...
 G4GDML: Writing definitions...
 G4GDML: Writing materials...
 G4GDML: Writing solids...
 G4GDML: Writing structure...
 G4GDML: Writing setup...
 G4GDML: Writing surfaces...
-G4GDML: Writing &#39;/tmp/jl_4dCjoxGjOn.gdml&#39; done !
+G4GDML: Writing &#39;/tmp/jl_vCvAF6z0FG.gdml&#39; done !
 Geom4hep model with 2750 volumes, 7 materials with optical properties, 20 mirrors
 </code></pre><h2 id="Event-display"><a class="docs-heading-anchor" href="#Event-display">Event display</a><a id="Event-display-1"></a><a class="docs-heading-anchor-permalink" href="#Event-display" title="Permalink"></a></h2><h3 id="Drawing-the-detector"><a class="docs-heading-anchor" href="#Drawing-the-detector">Drawing the detector</a><a id="Drawing-the-detector-1"></a><a class="docs-heading-anchor-permalink" href="#Drawing-the-detector" title="Permalink"></a></h3><p>As in the LHCb RICH1 example, we draw only the optical elements: the mirrors, the quartz windows, the photodetector planes and the beam pipe. All the other volumes are made invisible with <code>G4VisAttributes</code>.</p><pre><code class="language-julia hljs">const displayPattern = r&quot;Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)&quot;
 function setVisibility!(lv, visited=Set{String}())
@@ -360,9 +360,9 @@ for mode in modes
     r = results[mode]
     @printf &quot;%-8s %10d %9d %9.1f %9.2f ± %.2f %%\n&quot; mode r.generated r.detected r.detected/nevents 100r.detected/r.generated 100sqrt(r.detected)/r.generated
 end</code></pre><pre><code class="nohighlight hljs">mode      generated  detected per event detected/generated
-geant4       217677     15184      30.4      6.98 ± 0.06 %
-offload      209194     14469      28.9      6.92 ± 0.06 %
-threads      197321     13891      27.8      7.04 ± 0.06 %
+geant4       213489     15106      30.2      7.08 ± 0.06 %
+offload      203079     14060      28.1      6.92 ± 0.06 %
+threads      221541     15551      31.1      7.02 ± 0.06 %
 </code></pre><h3 id="Speedup"><a class="docs-heading-anchor" href="#Speedup">Speedup</a><a id="Speedup-1"></a><a class="docs-heading-anchor-permalink" href="#Speedup" title="Permalink"></a></h3><p>The time of the run in the offload modes is the time of Geant4 without the optical photons plus the time in the propagator. The time spent by Geant4 on the photons is the difference between the Geant4 run and the rest of an offloaded run. The speedup of the run compares the total times, and the speedup of the photons compares the time per photon spent by Geant4 and by the propagator (the runs do not have the same number of photons).</p><pre><code class="language-julia hljs">g4 = results[:geant4]
 rest = results[:offload].time - results[:offload].offload          ## Geant4 without the photons
 g4PerPhoton = (g4.time - rest) / g4.generated
@@ -372,9 +372,9 @@ for mode in modes
     r = results[mode]
     tphotons = mode == :geant4 ? r.time - rest : r.offload
     @printf &quot;%-8s %8.2f %12.2f %9.2f µs %7.1fx %7.1fx\n&quot; mode r.time tphotons 1e6tphotons/r.generated g4.time/r.time g4PerPhoton/(tphotons/r.generated)
-end</code></pre><pre><code class="nohighlight hljs">Geant4 without the optical photons: 0.58 s for 500 events (4 threads available)
+end</code></pre><pre><code class="nohighlight hljs">Geant4 without the optical photons: 0.64 s for 500 events (4 threads available)
 mode      run [s]  photons [s]   per photon      run  photons
-geant4       6.47         5.88     27.02 µs     1.0x     1.0x
-offload      2.73         2.15     10.25 µs     2.4x     2.6x
-threads      1.49         0.92      4.68 µs     4.3x     5.8x
-</code></pre><p>The propagator spends most of its time in the navigation. Most photons are emitted in the C₄F₁₀ volume <code>lvRich1SubMaster</code>, a boolean solid with 36 daughters, and most of the time of a step goes into the distance to the boundary of this boolean solid, computed with the general algorithm of Geom4hep. This is why a photon takes several µs here, while in the simple geometry of the RICH example it takes less than 1 µs.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../LHCbRich1/">« LHCb RICH1 Detector</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 10 December 2026 10:42">Thursday 10 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+geant4       6.44         5.81     27.20 µs     1.0x     1.0x
+offload      2.81         2.18     10.73 µs     2.3x     2.5x
+threads      1.68         1.06      4.77 µs     3.8x     5.7x
+</code></pre><p>The propagator spends most of its time in the navigation. Most photons are emitted in the C₄F₁₀ volume <code>lvRich1SubMaster</code>, a boolean solid with 36 daughters, and most of the time of a step goes into the distance to the boundary of this boolean solid, computed with the general algorithm of Geom4hep. This is why a photon takes several µs here, while in the simple geometry of the RICH example it takes less than 1 µs.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../LHCbRich1/">« LHCb RICH1 Detector</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Thursday 10 December 2026 11:44">Thursday 10 December 2026</span>. Using Julia version 1.13.4.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
