@@ -213,7 +213,10 @@ julia --project=. advanced/RICH/LHCbRich1.jl
 propagator of `RICHTracer.jl`, as in `RICHOffload.lit`, on one thread or on all the threads, and
 on a GPU if there is one (an NVIDIA GPU with CUDA, or an Apple GPU with Metal), with the kernel of
 `RICHTracerGPU.jl`. It compares the numbers of photons generated and detected, and the time spent,
-with Geant4 tracking. It does not reconstruct the Cherenkov angles.
+with Geant4 tracking. It does not reconstruct the Cherenkov angles. It plots the refractive index
+of the C₄F₁₀, the reflectivity of the spherical and flat mirrors and the quantum efficiency used by
+the propagator, and draws one event of a 20 GeV/c pion with the paths of the detected photons
+computed by the propagator (recorded with the `path` keyword of `propagate`).
 
 - The Geant4 geometry is exported to GDML and read by Geom4hep (2750 volumes).
 - The refractive indices and absorption lengths of the 7 optical materials, and the reflectivities

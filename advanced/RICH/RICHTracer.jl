@@ -245,15 +245,17 @@ end
 
 #---Propagation of one photon----------------------------------------------------------------------
 """
-    trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps=1000) -> (detected, position, rng)
+    trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps=1000, path=nothing) -> (detected, position, rng)
 
 Propagate a photon until it is absorbed, leaves the detector or reaches a photodetector. Returns
 whether it was detected, its last position (on the photodetector if detected) and the state of the
-random number generator. The quantum efficiency is not applied.
+random number generator. The quantum efficiency is not applied. If `path` is a vector, the points of
+the photon (the initial position and the end of each step) are appended to it, for the drawings.
 """
-function trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps::Int32=Int32(1000)) where T
+function trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps::Int32=Int32(1000), path=nothing) where T
     model = tr.model
     p, d, pol = photon.position, photon.direction, photon.polarization
+    isnothing(path) || push!(path, p)
     i, f = energybin(tr, photon.energy)
     s = locate(model, p)
     for _ in Int32(1):maxsteps
@@ -269,6 +271,7 @@ function trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps::Int3
         limit = min(tabs, tray)
         step, ns = compute_step(model, s, p, d, limit)
         prev, p = p, p + step * d
+        isnothing(path) || push!(path, p)
         if samestate(s, ns)                      ## no boundary crossed
             step < limit && continue             ## (the navigator only made a small move)
             tabs <= tray && break                ## absorbed
@@ -297,12 +300,13 @@ function trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps::Int3
 end
 
 """
-    propagate(tr::OpticalTracer, photon::OpticalPhoton; rng=default_rng())
+    propagate(tr::OpticalTracer, photon::OpticalPhoton; rng=default_rng(), path=nothing)
 
-Propagate a photon on the CPU. Returns its position on the photodetector, or `nothing`.
+Propagate a photon on the CPU. Returns its position on the photodetector, or `nothing`. If `path`
+is a vector, the points of the photon are appended to it.
 """
-function propagate(tr::OpticalTracer{T}, photon::OpticalPhoton; rng=default_rng()) where T
-    detected, p, _ = trace(tr, PhotonState{T}(photon), rng)
+function propagate(tr::OpticalTracer{T}, photon::OpticalPhoton; rng=default_rng(), path=nothing) where T
+    detected, p, _ = trace(tr, PhotonState{T}(photon), rng; path)
     return detected ? Vec3{Float64}(p...) : nothing
 end
 
