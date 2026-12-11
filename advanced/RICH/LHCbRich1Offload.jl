@@ -327,6 +327,11 @@ buildTracer(FT) = OpticalTracer{FT}(exported;
                       detectors = [prefix * "lvRichPMTPhCathode"])
 setall!(app; tracer = buildTracer(Float64))
 isnothing(gpu) || setall!(app; gputracer = todevice(gpu, buildTracer(T)))
+
+if !isnothing(gpu)
+    photon = OpticalPhoton(Vec3(0., 0., 1.5m), Vec3(0., 0., 1.), Vec3(1., 0., 0.), 3eV, 0., true)
+    offload(gpu, data.gputracer, [PhotonState{T}(photon)])
+end
 @printf "Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n" length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))
 
 const displayPattern = r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
