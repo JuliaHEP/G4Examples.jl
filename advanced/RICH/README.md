@@ -231,10 +231,13 @@ computed by the propagator (recorded with the `path` keyword of `propagate`).
   (`Geom4hep.recenter`, done by `close_geometry`). Older versions lose about 7% of the photons in
   single precision.
 
-With 500 events, about 220 000 photons are generated. About 7.0% of them are detected with Geant4
-tracking, and about 1% fewer (relative) with the propagator. The remaining difference probably
-comes from the metal surfaces inside the MaPMTs, which reflect photons in Geant4 and absorb them
-in the propagator. On an Apple M2 with 8 threads:
+An event has about 425 optical photons, and 6.9–7.0% of them are detected, with Geant4 tracking
+and with the propagator alike. With 2000 events (about 850 000 photons per mode, a statistical
+precision of 0.4%), the detected fractions of the four modes agree within 0.05% (absolute), and
+with 8 Geant4 threads and 10 000 events (4.3 million photons per mode) within 0.04%. The deficit of
+about 1% (relative) of the propagator reported before, measured with 500 events, was within the
+statistical precision of those runs, and is not seen with more events. The timings below were
+measured with 500 events. On an Apple M2 with 8 threads:
 
 | Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
 |---|---|---|---|---|
@@ -284,6 +287,29 @@ general boolean algorithm of Geom4hep.
 
 ```sh
 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
+```
+
+Geant4 can also run on several worker threads, with `RICH_G4_THREADS=n`. Each worker propagates the
+photons of its own events (`:offload` mode) or sends them to the GPU in its own batches, and the
+counters of the workers are merged at the end of the run. The `:threads` mode is not used. The time
+of Geant4 without the optical photons is now measured with a run that kills them (`:nophotons`
+mode), in both cases. By default the example simulates 2000 events, or 10 000 with several Geant4
+threads (`RICH_EVENTS=n` to change it). On an Apple M2 with 8 Geant4 threads and 2000 events (three
+runs):
+
+| Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
+|---|---|---|---|---|
+| Geant4 tracking | 2.4–2.6 s | 2.4–2.7 µs | 1 | 1 |
+| Propagator, in the worker threads | 1.6–1.7 s | 1.5–1.6 µs | 1.4–1.6 | 1.6–1.8 |
+| Propagator, Apple M2 GPU (Float32) | 2.2–3.0 s | 2.2–3.2 µs | 0.8–1.1 | 0.8–1.1 |
+
+Geant4 tracks the photons about 5 times faster with 8 threads than with one (2.5 instead of 12 µs
+per photon), and the propagator in the worker threads keeps an advantage of 1.6–1.8. The GPU no longer
+helps on the M2, probably because the eight workers send their batches at the same time, and the
+CPU cores that prepare the batches are also the ones running Geant4 (this has not been measured).
+
+```sh
+RICH_G4_THREADS=8 julia --project=. advanced/RICH/LHCbRich1Offload.jl
 ```
 
 The GPU is chosen automatically: CUDA on Linux if `CUDA.functional()`, Metal on macOS. On an
