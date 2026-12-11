@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>LHCb RICH1 with Offloaded Optical Photons · G4Examples.jl</title><meta name="title" content="LHCb RICH1 with Offloaded Optical Photons · G4Examples.jl"/><meta property="og:title" content="LHCb RICH1 with Offloaded Optical Photons · G4Examples.jl"/><meta property="twitter:title" content="LHCb RICH1 with Offloaded Optical Photons · G4Examples.jl"/><meta name="description" content="Documentation for G4Examples.jl."/><meta property="og:description" content="Documentation for G4Examples.jl."/><meta property="twitter:description" content="Documentation for G4Examples.jl."/><meta property="og:url" content="https://juliahep.github.io/G4Examples.jl/examples/LHCbRich1Offload/"/><meta property="twitter:url" content="https://juliahep.github.io/G4Examples.jl/examples/LHCbRich1Offload/"/><link rel="canonical" href="https://juliahep.github.io/G4Examples.jl/examples/LHCbRich1Offload/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">G4Examples.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Introduction</a></li><li><span class="tocitem">Basic</span><ul><li><a class="tocitem" href="../B1/">Basic/B1 Example</a></li><li><a class="tocitem" href="../B2a/">Basic/B2a Example</a></li><li><a class="tocitem" href="../B2aVis/">Basic/B2a Event Display Example</a></li><li><a class="tocitem" href="../B3a/">Basic/B3a Example</a></li><li><a class="tocitem" href="../B4a/">Basic/B4a Example</a></li></ul></li><li><span class="tocitem">Extended</span><ul><li><a class="tocitem" href="../GPS/">Extended/GPS Example</a></li><li><a class="tocitem" href="../OpNovice2/">OpNovice2 Example</a></li><li><a class="tocitem" href="../RE03/">Extended/RE03 Example</a></li><li><a class="tocitem" href="../Solids/">Geant4 Solids</a></li><li><a class="tocitem" href="../TestEm3/">Extended/TestEm3 Example</a></li><li><a class="tocitem" href="../field02/">Extended/field02 Example</a></li></ul></li><li><span class="tocitem">Advanced</span><ul><li><a class="tocitem" href="../TPCSim/">Simulation of the Aleph TPC</a></li><li><a class="tocitem" href="../UserLib/">Calling Custom C++ library</a></li><li><a class="tocitem" href="../JuliaAction/">Calling G4 actions in Julia</a></li><li><a class="tocitem" href="../HBC30/">CERN Liquid Hydrogen Bubble Chamber</a></li><li><a class="tocitem" href="../MedicalLinac/">Medical Linac</a></li><li><a class="tocitem" href="../LHCbRich1/">LHCb RICH1 Detector</a></li><li class="is-active"><a class="tocitem" href>LHCb RICH1 with Offloaded Optical Photons</a><ul class="internal"><li><a class="tocitem" href="#Loading-the-necessary-Julia-modules"><span>Loading the necessary Julia modules</span></a></li><li><a class="tocitem" href="#Getting-the-GDML-file"><span>Getting the GDML file</span></a></li><li><a class="tocitem" href="#Detector,-physics-and-primary-generator"><span>Detector, physics and primary generator</span></a></li><li><a class="tocitem" href="#The-external-photon-propagator"><span>The external photon propagator</span></a></li><li><a class="tocitem" href="#Define-the-Simulation-Data"><span>Define the Simulation Data</span></a></li><li><a class="tocitem" href="#Define-the-User-Actions"><span>Define the User Actions</span></a></li><li><a class="tocitem" href="#Create-the-Application"><span>Create the Application</span></a></li><li><a class="tocitem" href="#Configure-and-Initialize"><span>Configure and Initialize</span></a></li><li><a class="tocitem" href="#Build-the-propagator"><span>Build the propagator</span></a></li><li><a class="tocitem" href="#Event-display"><span>Event display</span></a></li><li><a class="tocitem" href="#Geant4-tracking-versus-offloading"><span>Geant4 tracking versus offloading</span></a></li></ul></li><li><a class="tocitem" href="../RICH/">RICH Detector</a></li><li><a class="tocitem" href="../RICHOffload/">RICH Detector with Offloaded Optical Photons</a></li><li><a class="tocitem" href="../RICHOffloadGPU/">RICH Detector with Optical Photons Offloaded to a GPU</a></li><li><a class="tocitem" href="../Scintillation/">Scintillation Example</a></li><li><a class="tocitem" href="../WaterPhantom/">Water Phantom with Scoring</a></li><li><a class="tocitem" href="../XrayTES/">X-ray TES Detector</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Advanced</a></li><li class="is-active"><a href>LHCb RICH1 with Offloaded Optical Photons</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>LHCb RICH1 with Offloaded Optical Photons</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/JuliaHEP/G4Examples.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/JuliaHEP/G4Examples.jl/blob/main/advanced/RICH/LHCbRich1Offload.lit" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="LHCb-RICH1-with-Offloaded-Optical-Photons"><a class="docs-heading-anchor" href="#LHCb-RICH1-with-Offloaded-Optical-Photons">LHCb RICH1 with Offloaded Optical Photons</a><a id="LHCb-RICH1-with-Offloaded-Optical-Photons-1"></a><a class="docs-heading-anchor-permalink" href="#LHCb-RICH1-with-Offloaded-Optical-Photons" title="Permalink"></a></h1><p>This example is a variant of the <a href="../LHCbRich1/#LHCb-RICH1-Detector">LHCb RICH1 Detector</a> example, in which the optical photons are not tracked by Geant4 but offloaded to the external propagator of the <a href="../RICHOffload/#RICH-Detector-with-Offloaded-Optical-Photons">RICH Detector with Offloaded Optical Photons</a> example (<a href="../RICHTracer/#RICHTracer.jl">RICHTracer.jl</a>). The propagator navigates the geometry with <a href="https://github.com/JuliaHEP/Geom4hep.jl">Geom4hep.jl</a>: it is exported by Geant4 to GDML and read by Geom4hep. Here the geometry is the real one of RICH1, with its 17 848 placements, instead of a few simple volumes.</p><p>The same application runs with the photons tracked by Geant4 or offloaded, so we can compare the modes. We compare the numbers of photons generated and detected, and the time spent, without reconstructing the Cherenkov angles (see the LHCb RICH1 example for the reconstruction). The photons are propagated on the CPU, on one or all the threads, and, if there is one, on a GPU (an NVIDIA GPU with CUDA, or an Apple GPU with Metal) with the kernel of <a href="../RICHOffloadGPU/#RICH-Detector-with-Optical-Photons-Offloaded-to-a-GPU">RICH Detector with Optical Photons Offloaded to a GPU</a> (<a href="../RICHTracerGPU/#RICHTracerGPU.jl">RICHTracerGPU.jl</a>). Geant4 itself can also run on several worker threads.</p><p>The example shows:</p><ul><li>building the propagator for a large geometry read from GDML: the optical properties of the materials and the reflectivity of the mirrors are read from the GDML file, and the mirrors are found from the border surfaces of the file</li><li>collecting the optical photons in the stacking action and propagating them at the end of the event, on one or several threads, or in batches of events on a GPU</li><li>running Geant4 multithreaded, with one copy of the simulation data per worker thread, merged at the end of the run</li><li>plotting the optical properties used by the propagator, and drawing an event with the paths of the photons computed by the propagator</li><li>measuring the speedup of the offloading</li></ul><div class="admonition is-info" id="Note-that-20ed243c06bbdc08"><header class="admonition-header">Note that<a class="admonition-anchor" href="#Note-that-20ed243c06bbdc08" title="Permalink"></a></header><div class="admonition-body"><p>You can also download this example as a <a href="../LHCbRich1Offload.ipynb">Jupyter notebook</a> and a plain <a href="../LHCbRich1Offload.jl">Julia source file</a>.</p></div></div><h4 id="Table-of-contents"><a class="docs-heading-anchor" href="#Table-of-contents">Table of contents</a><a id="Table-of-contents-1"></a><a class="docs-heading-anchor-permalink" href="#Table-of-contents" title="Permalink"></a></h4><ul><li><a href="#Loading-the-necessary-Julia-modules">Loading the necessary Julia modules</a></li><li><a href="#Getting-the-GDML-file">Getting the GDML file</a></li><li class="no-marker"><ul><li><a href="#Optical-properties">Optical properties</a></li></ul></li><li><a href="#Detector,-physics-and-primary-generator">Detector, physics and primary generator</a></li><li><a href="#The-external-photon-propagator">The external photon propagator</a></li><li class="no-marker"><ul><li><a href="#Choose-the-GPU">Choose the GPU</a></li><li><a href="#Choose-the-number-of-Geant4-threads">Choose the number of Geant4 threads</a></li></ul></li><li><a href="#Define-the-Simulation-Data">Define the Simulation Data</a></li><li><a href="#Define-the-User-Actions">Define the User Actions</a></li><li><a href="#Create-the-Application">Create the Application</a></li><li><a href="#Configure-and-Initialize">Configure and Initialize</a></li><li><a href="#Build-the-propagator">Build the propagator</a></li><li><a href="#Event-display">Event display</a></li><li class="no-marker"><ul><li><a href="#Drawing-the-detector">Drawing the detector</a></li><li><a href="#A-single-event">A single event</a></li></ul></li><li><a href="#Geant4-tracking-versus-offloading">Geant4 tracking versus offloading</a></li><li class="no-marker"><ul><li><a href="#Speedup">Speedup</a></li></ul></li></ul><h2 id="Loading-the-necessary-Julia-modules"><a class="docs-heading-anchor" href="#Loading-the-necessary-Julia-modules">Loading the necessary Julia modules</a><a id="Loading-the-necessary-Julia-modules-1"></a><a class="docs-heading-anchor-permalink" href="#Loading-the-necessary-Julia-modules" title="Permalink"></a></h2><p>Load the <code>Geant4</code>, <code>Geant4.SystemOfUnits</code> and <code>Geant4.PhysicalConstants</code> modules, <code>GeometryBasics</code> for the vectors of the photons, and a Makie backend for the plots and the drawing of the detector. Run the script with several threads (<code>julia -t auto</code>) to propagate the photons in parallel. For the GPU we load <code>KernelAbstractions</code> and a GPU package: <code>Metal</code> on macOS and <code>CUDA</code> elsewhere. Both can be loaded on machines without a GPU.</p><pre><code class="language-julia hljs">using Geant4
+using Geant4.SystemOfUnits
+using Geant4.PhysicalConstants
+using GeometryBasics, Printf, Downloads
+using CairoMakie
+using KernelAbstractions
+if Sys.isapple()
+    using Metal
+else
+    using CUDA
+end
+</code></pre><h2 id="Getting-the-GDML-file"><a class="docs-heading-anchor" href="#Getting-the-GDML-file">Getting the GDML file</a><a id="Getting-the-GDML-file-1"></a><a class="docs-heading-anchor-permalink" href="#Getting-the-GDML-file" title="Permalink"></a></h2><p>As in the LHCb RICH1 example, the GDML file of the full LHCb detector is downloaded (with a few retries) to the temporary directory, and the <code>REFLECTIVITY</code> and <code>EFFICIENCY</code> properties of the dielectric-dielectric optical surfaces are removed, so that Geant4 computes the Fresnel reflection and refraction at the quartz windows and at the photocathodes.</p><pre><code class="language-julia hljs">url = &quot;https://raw.githubusercontent.com/JuliaHEP/Geant4.jl/master/docs/src/examples/LHCb_Upgrade_fullLHCb.gdml&quot;
+lhcbfile = joinpath(tempdir(), &quot;LHCb_Upgrade_fullLHCb.gdml&quot;)
+function downloadWithRetry(url, file; attempts=5)
+    for attempt in 1:attempts
+        try
+            tmp = Downloads.download(url, file * &quot;.part&quot;)
+            return mv(tmp, file; force=true)
+        catch e
+            attempt == attempts &amp;&amp; rethrow()
+            @warn &quot;Download of $url failed (attempt $attempt of $attempts), retrying&quot; exception=e
+            sleep(10 * attempt)
+        end
+    end
+end
+isfile(lhcbfile) || downloadWithRetry(url, lhcbfile)
+gdml = replace(read(lhcbfile, String), r&quot;&lt;opticalsurface [^&gt;]*type=\&quot;1\&quot;[^&gt;]*&gt;.*?&lt;/opticalsurface&gt;&quot;s =&gt;
+               s -&gt; replace(s, r&quot;\s*&lt;property name=\&quot;(?:REFLECTIVITY|EFFICIENCY)\&quot;[^&gt;]*/&gt;&quot; =&gt; &quot;&quot;))
+rich1file = joinpath(tempdir(), &quot;LHCb_Rich1.gdml&quot;)
+write(rich1file, gdml);</code></pre><h3 id="Optical-properties"><a class="docs-heading-anchor" href="#Optical-properties">Optical properties</a><a id="Optical-properties-1"></a><a class="docs-heading-anchor-permalink" href="#Optical-properties" title="Permalink"></a></h3><p>The propagator needs the optical properties of the materials and the reflectivity of the mirrors as functions of the photon energy. We read them from the GDML matrices (in Geant4 units) and interpolate them linearly, as Geant4 does. The Geant4 GDML reader strips the <code>0x...</code> suffixes of the names, so we strip them too.</p><pre><code class="language-julia hljs">stripsuffix(name) = replace(name, r&quot;0x[0-9a-f]+$&quot; =&gt; &quot;&quot;)
+function gdmlmatrix(gdml, ref)
+    mx = match(Regex(&quot;&lt;matrix [^&gt;]*name=\&quot;$(ref)\&quot;[^&gt;]*/&gt;&quot;), gdml).match
+    values = parse.(Float64, split(match(r&quot;values=\&quot;([^\&quot;]*)\&quot;&quot;, mx)[1]))
+    return values[1:2:end], values[2:2:end]           ## (energies, values)
+end
+function interpolate((xs, ys), x)
+    i = clamp(searchsortedlast(xs, x), 1, length(xs) - 1)
+    f = clamp((x - xs[i]) / (xs[i+1] - xs[i]), 0, 1)
+    return ys[i] * (1 - f) + ys[i+1] * f
+end</code></pre><pre><code class="nohighlight hljs">interpolate (generic function with 1 method)</code></pre><p>For each material with a refractive index, the properties used by the propagator: <code>RINDEX</code> and <code>ABSLENGTH</code> (there is no <code>RAYLEIGH</code> in the file).</p><pre><code class="language-julia hljs">function materialOptics(gdml)
+    optics = Dict{String, Vector{Pair{String, Function}}}()
+    for m in eachmatch(r&quot;&lt;material [^&gt;]*name=\&quot;([^\&quot;]*)\&quot;[^&gt;]*&gt;(.*?)&lt;/material&gt;&quot;s, gdml)
+        props = Dict(p[1] =&gt; p[2] for p in eachmatch(r&quot;&lt;property name=\&quot;([A-Z]+)\&quot; ref=\&quot;([^\&quot;]*)\&quot;&quot;, m[2]))
+        haskey(props, &quot;RINDEX&quot;) || continue
+        optics[stripsuffix(m[1])] = [prop =&gt; (E -&gt; interpolate(table, E))
+                                     for prop in (&quot;RINDEX&quot;, &quot;ABSLENGTH&quot;) if haskey(props, prop)
+                                     for table in (gdmlmatrix(gdml, props[prop]),)]
+    end
+    return optics
+end</code></pre><pre><code class="nohighlight hljs">materialOptics (generic function with 1 method)</code></pre><p>The mirrors are the volumes entered through a border surface with a reflectivity: a border surface refers to two physical volumes, and the photon is reflected when it goes from the first one to the second one, the mirror. We find the logical volume of the second one, and the reflectivity of the surface.</p><pre><code class="language-julia hljs">function mirrorReflectivities(gdml; pattern=r&quot;Rich1Mirror&quot;)
+    lvof = Dict(m[1] =&gt; m[2] for m in eachmatch(r&quot;&lt;physvol [^&gt;]*name=\&quot;([^\&quot;]*)\&quot;[^&gt;]*&gt;\s*&lt;volumeref ref=\&quot;([^\&quot;]*)\&quot;&quot;, gdml))
+    mirrors = Dict{String, Function}()
+    for m in eachmatch(r&quot;&lt;bordersurface [^&gt;]*surfaceproperty=\&quot;([^\&quot;]*)\&quot;[^&gt;]*&gt;(.*?)&lt;/bordersurface&gt;&quot;s, gdml)
+        occursin(pattern, m[1]) || continue
+        surface = match(Regex(&quot;&lt;opticalsurface [^&gt;]*name=\&quot;$(m[1])\&quot;[^&gt;]*&gt;(.*?)&lt;/opticalsurface&gt;&quot;, &quot;s&quot;), gdml)[1]
+        ref = match(r&quot;&lt;property name=\&quot;REFLECTIVITY\&quot; ref=\&quot;([^\&quot;]*)\&quot;&quot;, surface)[1]
+        table = gdmlmatrix(gdml, ref)
+        pv = collect(eachmatch(r&quot;&lt;physvolref ref=\&quot;([^\&quot;]*)\&quot;&quot;, m[2]))[2][1]
+        mirrors[stripsuffix(lvof[pv])] = E -&gt; interpolate(table, E)
+    end
+    return mirrors
+end
+
+optics = materialOptics(gdml)
+mirrors = mirrorReflectivities(gdml)
+@printf &quot;%d materials with a refractive index, %d mirrors\n&quot; length(optics) length(mirrors)</code></pre><pre><code class="nohighlight hljs">10 materials with a refractive index, 20 mirrors
+</code></pre><p>The quantum efficiency of the photocathodes is the same approximation as in the LHCb RICH1 example.</p><pre><code class="language-julia hljs">const qeTable = ([200., 230., 260., 300., 350., 400., 450., 500., 550., 600., 650.] .* nm,
+                 [0.0, 0.20, 0.30, 0.34, 0.35, 0.32, 0.25, 0.15, 0.07, 0.02, 0.0])
+quantumEfficiency(energy) = interpolate(qeTable, h_Planck * c_light / energy)</code></pre><pre><code class="nohighlight hljs">quantumEfficiency (generic function with 1 method)</code></pre><p>These are the functions of the photon energy given to the propagator. We plot the refractive index of the C₄F₁₀ radiator, the reflectivity of the spherical (Mirror1) and flat (Mirror2) mirrors, which is the same for all the mirrors of each kind, and the quantum efficiency. The steps of the refractive index come from the rounding of the values in the GDML file.</p><pre><code class="language-julia hljs">property(material, name) = Dict(optics[&quot;_dd_Materials_RichMaterials_&quot; * material])[name]
+mirror(name) = mirrors[&quot;_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1&quot; * name]
+energies = range(1.5eV, 7.5eV, length=200)
+fig = Figure(size=(1000, 400))
+ax1 = Axis(fig[1,1], title=&quot;C₄F₁₀ refractive index&quot;, xlabel=&quot;Photon energy [eV]&quot;, ylabel=&quot;n - 1&quot;)
+lines!(ax1, energies/eV, property(&quot;C4F10&quot;, &quot;RINDEX&quot;).(energies) .- 1)
+ax2 = Axis(fig[1,2], title=&quot;Mirror reflectivity&quot;, xlabel=&quot;Photon energy [eV]&quot;, ylabel=&quot;Reflectivity&quot;)
+lines!(ax2, energies/eV, mirror(&quot;Mirror1CarbonFibreInnerLayerQ0&quot;).(energies), label=&quot;Spherical&quot;)
+lines!(ax2, energies/eV, mirror(&quot;Mirror2Seg00&quot;).(energies), label=&quot;Flat&quot;)
+axislegend(ax2, position=:lb)
+ax3 = Axis(fig[1,3], title=&quot;Quantum efficiency&quot;, xlabel=&quot;Photon energy [eV]&quot;, ylabel=&quot;QE&quot;)
+lines!(ax3, energies/eV, quantumEfficiency.(energies))</code></pre><p><img src="../LHCbRich1Offload-17.png" alt/></p><h2 id="Detector,-physics-and-primary-generator"><a class="docs-heading-anchor" href="#Detector,-physics-and-primary-generator">Detector, physics and primary generator</a><a id="Detector,-physics-and-primary-generator-1"></a><a class="docs-heading-anchor-permalink" href="#Detector,-physics-and-primary-generator" title="Permalink"></a></h2><p>The detector is <code>lvRich1Master</code> placed at z = 1.5 m in a world box of air, as in the LHCb RICH1 example. The physics list is <code>FTFP_BERT</code> with <code>G4OpticalPhysics</code>, and each event has one pion, kaon or proton coming from the origin, within the acceptance of RICH1. The parameters of the generator are in its data, so that they can be changed for the event display. The generator data is shared by the Geant4 worker threads, so each thread has its own particle gun, created by <code>init</code> and found with the thread ID.</p><pre><code class="language-julia hljs">parser = G4GDMLParser()
+try
+    Read(parser, rich1file, false)
+catch e
+    @info &quot;Ignored exception while reading $(rich1file): $e&quot;
+end
+const prefix = &quot;_dd_Geometry_BeforeMagnetRegion_Rich1_&quot;
+master = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * &quot;lvRich1Master&quot;, false)
+worldLV = G4LogicalVolume(move!(G4Box(&quot;World&quot;, 1.5m, 3m, 3m)), GetMaterial(master), &quot;World&quot;)
+G4PVPlacement(nothing, G4ThreeVector(0, 0, 1.5m), master[], &quot;Rich1Master&quot;, worldLV, false, 0, false)
+worldPV = G4PVPlacement(nothing, G4ThreeVector(), worldLV, &quot;World&quot;, nothing, false, 0, false)
+
+struct Rich1Detector &lt;: G4JLDetector
+    world::G4PVPlacement
+end
+construct(det::Rich1Detector)::CxxPtr{G4VPhysicalVolume} = det.world
+Geant4.getConstructor(::Rich1Detector) = construct
+
+struct Rich1Physics &lt;: G4VUserPhysicsList
+    function Rich1Physics(verbose)
+        pl = FTFP_BERT(verbose)
+        RegisterPhysics(pl, move!(G4OpticalPhysics(verbose)))
+        return pl
+    end
+end
+
+mutable struct GunData &lt;: G4JLGeneratorData
+    guns::Dict{Int, CxxPtr{G4ParticleGun}}         ## particle gun of each thread
+    lock::ReentrantLock
+    particles::Vector{String}
+    pmin::Float64
+    pmax::Float64
+    θmin::Float64
+    θmax::Float64
+end
+function RICHGunGenerator(; particles=[&quot;pi+&quot;, &quot;kaon+&quot;, &quot;proton&quot;], pmin=2GeV, pmax=100GeV, θmin=30mrad, θmax=250mrad)
+    function init(data::GunData, ::Any)
+        gun = move!(G4ParticleGun())
+        SetParticlePosition(gun, G4ThreeVector(0, 0, 0))
+        lock(data.lock) do
+            data.guns[G4Threading!G4GetThreadId()] = gun
+        end
+    end
+    function generate(evt::G4Event, data::GunData)::Nothing
+        gun = data.guns[G4Threading!G4GetThreadId()]
+        SetParticleByName(gun, rand(data.particles))
+        mass = gun |&gt; GetParticleDefinition |&gt; GetPDGMass
+        momentum = data.pmin * (data.pmax/data.pmin)^rand()
+        cosθ = cos(data.θmin) - rand() * (cos(data.θmin) - cos(data.θmax))
+        sinθ, ϕ = sqrt(1 - cosθ^2), 2π * rand()
+        SetParticleEnergy(gun, sqrt(momentum^2 + mass^2) - mass)
+        SetParticleMomentumDirection(gun, G4ThreeVector(sinθ * cos(ϕ), sinθ * sin(ϕ), cosθ))
+        GeneratePrimaryVertex(gun, CxxPtr(evt))
+    end
+    G4JLPrimaryGenerator(&quot;RICHGun&quot;, GunData(Dict(), ReentrantLock(), particles, pmin, pmax, θmin, θmax);
+                         init_method=init, generate_method=generate)
+end</code></pre><pre><code class="nohighlight hljs">RICHGunGenerator (generic function with 1 method)</code></pre><h2 id="The-external-photon-propagator"><a class="docs-heading-anchor" href="#The-external-photon-propagator">The external photon propagator</a><a id="The-external-photon-propagator-1"></a><a class="docs-heading-anchor-permalink" href="#The-external-photon-propagator" title="Permalink"></a></h2><p><a href="../RICHTracer/#RICHTracer.jl">RICHTracer.jl</a> defines the <code>OpticalPhoton</code> structure, the tracer (<code>OpticalTracer</code>) and the function <code>propagate(tracer, photon)</code>, which returns the position of the photon on a photodetector, or <code>nothing</code> if the photon is lost. Nothing in it is specific to the RICH detector of that example. <a href="../RICHTracerGPU/#RICHTracerGPU.jl">RICHTracerGPU.jl</a> runs the same propagator in a GPU kernel: <code>todevice(backend, tracer)</code> copies the tracer to the device, and <code>offload(backend, tracer, photons)</code> propagates a vector of <code>PhotonState</code>s and returns a <code>GPUHit</code> (<code>detected</code> and <code>position</code>) for each photon.</p><pre><code class="language-julia hljs">include(joinpath(@__DIR__, &quot;RICHTracer.jl&quot;))
+include(joinpath(@__DIR__, &quot;RICHTracerGPU.jl&quot;))
+using .RICHGPU</code></pre><h3 id="Choose-the-GPU"><a class="docs-heading-anchor" href="#Choose-the-GPU">Choose the GPU</a><a id="Choose-the-GPU-1"></a><a class="docs-heading-anchor-permalink" href="#Choose-the-GPU" title="Permalink"></a></h3><p>We use an NVIDIA GPU (CUDA) or an Apple GPU (Metal) if there is one; otherwise the GPU mode is skipped. GPUs use single precision: Apple GPUs do not support Float64, and most NVIDIA GPUs are much slower in double precision. On the data-centre GPUs (e.g. A100 or H100) you can run in double precision with the environment variable <code>RICH_GPU_PRECISION=Float64</code>.</p><pre><code class="language-julia hljs">gpu = if @isdefined(CUDA) &amp;&amp; CUDA.functional()
+    CUDABackend()
+elseif @isdefined(Metal) &amp;&amp; Metal.functional()
+    MetalBackend()
+else
+    nothing
+end
+T = get(ENV, &quot;RICH_GPU_PRECISION&quot;, &quot;Float32&quot;) == &quot;Float64&quot; ? Float64 : Float32
+if T == Float64 &amp;&amp; !(@isdefined(CUDA) &amp;&amp; gpu isa CUDABackend)
+    @warn &quot;Float64 is only supported on NVIDIA GPUs: using Float32&quot;
+    T = Float32
+end
+@printf &quot;GPU: %s, precision: %s, Julia threads: %d\n&quot; something(gpu, &quot;none&quot;) T Threads.nthreads()</code></pre><pre><code class="nohighlight hljs">GPU: none, precision: Float32, Julia threads: 4
+</code></pre><h3 id="Choose-the-number-of-Geant4-threads"><a class="docs-heading-anchor" href="#Choose-the-number-of-Geant4-threads">Choose the number of Geant4 threads</a><a id="Choose-the-number-of-Geant4-threads-1"></a><a class="docs-heading-anchor-permalink" href="#Choose-the-number-of-Geant4-threads" title="Permalink"></a></h3><p>By default Geant4 runs on one thread (sequential mode). With the environment variable <code>RICH_G4_THREADS=n</code>, it runs on <code>n</code> worker threads (<code>G4MTRunManager</code>). These are not the Julia threads given by <code>julia -t</code>: the worker threads are created by Geant4 and adopted by Julia. Each worker then propagates the photons of its own events, so the propagation is also done in parallel.</p><pre><code class="language-julia hljs">nthreads = parse(Int, get(ENV, &quot;RICH_G4_THREADS&quot;, &quot;0&quot;))
+@printf &quot;Geant4 worker threads: %d\n&quot; nthreads</code></pre><pre><code class="nohighlight hljs">Geant4 worker threads: 0
+</code></pre><h2 id="Define-the-Simulation-Data"><a class="docs-heading-anchor" href="#Define-the-Simulation-Data">Define the Simulation Data</a><a id="Define-the-Simulation-Data-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-Simulation-Data" title="Permalink"></a></h2><p>The simulation data selects the mode (<code>:geant4</code> to track the photons in Geant4, <code>:offload</code> to propagate them on the thread of the event, <code>:threads</code> to propagate them on all the Julia threads, <code>:gpu</code> to propagate them on the GPU, and <code>:nophotons</code> to kill them without propagating them, to measure the time of Geant4 without the optical photons), and accumulates the numbers of photons generated (counted in the stacking action, in all the modes) and detected, and the time spent in the propagator.</p><p>With several Geant4 threads, each thread has its own copy of the simulation data (<code>app.simdata</code>, with the copy of the master thread first), and <code>getSIMdata(app)</code> returns the copy of the calling thread. The copies of the worker threads are merged into the copy of the master at the end of the run, with <code>Base.merge!</code>.</p><p>A GPU needs many photons at once to be efficient: launching a kernel and copying the data costs some tens of microseconds, and an event has only a few hundred photons. In the GPU mode the photons of <code>batchSize</code> events are therefore collected in <code>pending</code> and offloaded together.</p><p>For the event display, <code>recordPaths</code> makes the application record the points of the primary track and keep the optical photons of the event.</p><pre><code class="language-julia hljs">mutable struct RICHSimData &lt;: G4JLSimulationData
+    mode::Symbol
+    tracer::Union{Nothing, OpticalTracer}
+    gputracer::Any                                 ## the tracer on the GPU (if there is one)
+    backend::Any                                   ## the KernelAbstractions backend of the GPU
+    batchSize::Int                                 ## number of events per offload to the GPU
+    opticalphoton::CxxPtr{G4ParticleDefinition}
+    photocathode::CxxPtr{G4LogicalVolume}
+    optphotons::Vector{OpticalPhoton}              ## photons of the event, in offload modes
+    pending::Vector{OpticalPhoton}                 ## photons of the current batch, in the GPU mode
+    nEvents::Int                                   ## events of the run
+    nBatches::Int                                  ## batches offloaded to the GPU in the run
+    nGenerated::Int                                ## optical photons generated in the run
+    nDetected::Int                                 ## optical photons detected in the run
+    offloadTime::Float64                           ## time spent in the propagator
+    recordPaths::Bool                              ## record the event for the display
+    primaryPath::Vector{Point3{Float64}}           ## points of the primary track
+    eventPhotons::Vector{OpticalPhoton}            ## optical photons of the last event
+    RICHSimData(; backend=nothing, batchSize=100) =
+        new(:geant4, nothing, nothing, backend, batchSize, CxxPtr{G4ParticleDefinition}(C_NULL),
+            CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.,
+            false, Point3{Float64}[], OpticalPhoton[])
+end
+function Base.merge!(x::RICHSimData, y::RICHSimData)
+    x.nEvents += y.nEvents
+    x.nBatches += y.nBatches
+    x.nGenerated += y.nGenerated
+    x.nDetected += y.nDetected
+    x.offloadTime += y.offloadTime
+    return x
+end</code></pre><h2 id="Define-the-User-Actions"><a class="docs-heading-anchor" href="#Define-the-User-Actions">Define the User Actions</a><a id="Define-the-User-Actions-1"></a><a class="docs-heading-anchor-permalink" href="#Define-the-User-Actions" title="Permalink"></a></h2><ul><li><strong>stackaction</strong> counts the optical photons, and in the offload modes copies them into <code>optphotons</code> and kills them.</li><li><strong>stepaction</strong> records the points of the primary track for the event display, and, in the Geant4 mode, detects the photons that arrive at a photocathode (the post-step point is on its boundary), with a probability equal to the quantum efficiency, and kills them. The propagator also stops the photons when they arrive at a photodetector, so the two modes detect the photons in the same way.</li><li><strong>endevent</strong>, in the offload modes, propagates the photons of the event and applies the quantum efficiency. In the GPU mode it adds them to the batch, and offloads the batch when it is complete. For the event display it keeps a copy of the photons.</li><li><strong>endrun</strong>, in the GPU mode, offloads the last (incomplete) batch. With several Geant4 threads, the end of the run of the master thread comes after the ones of the workers, and merges their data.</li></ul><pre><code class="language-julia hljs">function beginrun(run::G4Run, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    data.opticalphoton = FindParticle(&quot;opticalphoton&quot;)
+    data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * &quot;lvRichPMTPhCathode&quot;, false)
+    data.nEvents, data.nBatches, data.nGenerated, data.nDetected, data.offloadTime = 0, 0, 0, 0, 0.
+    empty!(data.pending)
+    return
+end
+
+toVec3(v) = Vec3{Float64}(x(v), y(v), z(v))
+function stackaction(track::G4Track, app::G4JLApplication)::G4ClassificationOfNewTrack
+    data = getSIMdata(app)
+    GetParticleDefinition(track) == data.opticalphoton || return fUrgent
+    data.nGenerated += 1
+    data.mode == :geant4 &amp;&amp; return fUrgent
+    data.mode == :nophotons &amp;&amp; return fKill
+    push!(data.optphotons, OpticalPhoton(toVec3(GetPosition(track)[]), toVec3(GetMomentumDirection(track)[]),
+                                         toVec3(GetPolarization(track)[]), GetTotalEnergy(track),
+                                         GetGlobalTime(track), GetParentID(track) == 1))
+    return fKill
+end
+
+function stepaction(step::G4Step, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    track = GetTrack(step)
+    if data.recordPaths &amp;&amp; GetTrackID(track) == 1
+        isempty(data.primaryPath) &amp;&amp; push!(data.primaryPath, Point3(toVec3(GetPosition(GetPreStepPoint(step))[])))
+        push!(data.primaryPath, Point3(toVec3(GetPosition(GetPostStepPoint(step))[])))
+    end
+    data.mode == :geant4 || return
+    GetParticleDefinition(track) == data.opticalphoton || return
+    post = GetPostStepPoint(step)
+    GetStepStatus(post) == fGeomBoundary || return
+    pv = GetPhysicalVolume(post)
+    (pv != C_NULL &amp;&amp; GetLogicalVolume(pv) == data.photocathode) || return
+    SetTrackStatus(track, fStopAndKill)
+    rand() &lt; quantumEfficiency(GetTotalEnergy(track)) &amp;&amp; (data.nDetected += 1)
+    return
+end</code></pre><pre><code class="nohighlight hljs">stepaction (generic function with 1 method)</code></pre><p>The photons are independent, so they can be propagated on several threads: each thread takes a contiguous chunk of the vector of photons.</p><pre><code class="language-julia hljs">function propagatePhotons(tracer::OpticalTracer, photons::Vector{OpticalPhoton}; threaded=false)
+    reached = Vector{Bool}(undef, length(photons))
+    if threaded
+        chunks = Iterators.partition(eachindex(photons), max(1, cld(length(photons), Threads.nthreads())))
+        @sync for chunk in chunks
+            Threads.@spawn for i in chunk
+                reached[i] = !isnothing(propagate(tracer, photons[i]))
+            end
+        end
+    else
+        for i in eachindex(photons)
+            reached[i] = !isnothing(propagate(tracer, photons[i]))
+        end
+    end
+    return count(i -&gt; reached[i] &amp;&amp; rand() &lt; quantumEfficiency(photons[i].energy), eachindex(photons))
+end</code></pre><pre><code class="nohighlight hljs">propagatePhotons (generic function with 1 method)</code></pre><p>On the GPU the photons are converted to <code>PhotonState{T}</code> (in the precision of the GPU tracer) and offloaded. The time includes the conversion and the copies to and from the GPU.</p><pre><code class="language-julia hljs">function propagatePhotons(backend, tracer::OpticalTracer{T}, photons::Vector{OpticalPhoton}) where T
+    hits = offload(backend, tracer, [PhotonState{T}(p) for p in photons])
+    return count(i -&gt; hits[i].detected &amp;&amp; rand() &lt; quantumEfficiency(photons[i].energy), eachindex(photons))
+end
+function flush!(data::RICHSimData)
+    isempty(data.pending) &amp;&amp; return
+    data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.backend, data.gputracer, data.pending)
+    data.nBatches += 1
+    empty!(data.pending)
+    return
+end
+
+function beginevent(evt::G4Event, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    empty!(data.optphotons)
+    empty!(data.primaryPath)
+    return
+end
+
+function endevent(evt::G4Event, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    data.nEvents += 1
+    data.recordPaths &amp;&amp; (data.eventPhotons = copy(data.optphotons))
+    if data.mode == :gpu
+        append!(data.pending, data.optphotons)
+        data.nEvents % data.batchSize == 0 &amp;&amp; flush!(data)
+    elseif data.mode in (:offload, :threads)
+        data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.tracer, data.optphotons; threaded = data.mode == :threads)
+    end
+    return
+end
+
+function endrun(run::G4Run, app::G4JLApplication)::Nothing
+    data = getSIMdata(app)
+    data.mode == :gpu &amp;&amp; flush!(data)
+    if app.nthreads &gt; 0 &amp;&amp; G4Threading!G4GetThreadId() &lt; 0     ## master thread
+        foldl(merge!, app.simdata[2:end]; init=data)
+    end
+    return
+end</code></pre><pre><code class="nohighlight hljs">endrun (generic function with 1 method)</code></pre><p>The settings of the simulation data (mode, tracers, ...) must be set in the copies of all the threads.</p><pre><code class="language-julia hljs">setall!(app; kwargs...) = foreach(d -&gt; foreach(((k, v),) -&gt; setproperty!(d, k, v), pairs(kwargs)), app.simdata)</code></pre><pre><code class="nohighlight hljs">setall! (generic function with 1 method)</code></pre><h2 id="Create-the-Application"><a class="docs-heading-anchor" href="#Create-the-Application">Create the Application</a><a id="Create-the-Application-1"></a><a class="docs-heading-anchor-permalink" href="#Create-the-Application" title="Permalink"></a></h2><pre><code class="language-julia hljs">app = G4JLApplication(; detector = Rich1Detector(worldPV),
+                        simdata = RICHSimData(backend = gpu),
+                        generator = RICHGunGenerator(),
+                        nthreads = nthreads,
+                        physics_type = Rich1Physics,
+                        stackaction_method = stackaction,
+                        stepaction_method = stepaction,
+                        begineventaction_method = beginevent,
+                        endeventaction_method = endevent,
+                        beginrunaction_method = beginrun,
+                        endrunaction_method = endrun
+                      );</code></pre><pre><code class="nohighlight hljs">
+**************************************************************
+ Geant4 version Name: geant4-11-04-patch-01 [MT]   (13-March-2026)
+                       Copyright : Geant4 Collaboration
+                      References : NIM A 506 (2003), 250-303
+                                 : IEEE-TNS 53 (2006), 270-278
+                                 : NIM A 835 (2016), 186-225
+                             WWW : http://geant4.org/
+**************************************************************
+
+</code></pre><h2 id="Configure-and-Initialize"><a class="docs-heading-anchor" href="#Configure-and-Initialize">Configure and Initialize</a><a id="Configure-and-Initialize-1"></a><a class="docs-heading-anchor-permalink" href="#Configure-and-Initialize" title="Permalink"></a></h2><pre><code class="language-julia hljs">configure(app)
+initialize(app)</code></pre><pre><code class="nohighlight hljs">### Birks coefficients used in run time
+</code></pre><h2 id="Build-the-propagator"><a class="docs-heading-anchor" href="#Build-the-propagator">Build the propagator</a><a id="Build-the-propagator-1"></a><a class="docs-heading-anchor-permalink" href="#Build-the-propagator" title="Permalink"></a></h2><p>The Geant4 geometry is exported to GDML (<code>exportGDML</code>, in <a href="../RICHTracer/#RICHTracer.jl">RICHTracer.jl</a>) and read by Geom4hep. The materials and the mirrors of the propagator are the ones of the exported geometry, whose names have no <code>0x...</code> suffix. The photodetectors are the photocathodes of the MaPMTs. The energy grid of the tables covers the range of the refractive index of the gas. The CPU propagator is in double precision, and the GPU one in the precision <code>T</code> of the GPU, copied to the GPU. The tracers are only read, so the threads share them. <code>data</code> is the simulation data of the master thread, where the results of the runs are.</p><pre><code class="language-julia hljs">data = getSIMdata(app)
+exported = exportGDML()
+present(name) = occursin(&quot;name=\&quot;$name\&quot;&quot;, read(exported, String))
+buildTracer(FT) = OpticalTracer{FT}(exported;
+                      optics = filter(p -&gt; present(p.first), optics),
+                      energies = range(1.5eV, 7.5eV, length=241),
+                      mirrors = filter(p -&gt; present(p.first), mirrors),
+                      detectors = [prefix * &quot;lvRichPMTPhCathode&quot;])
+setall!(app; tracer = buildTracer(Float64))
+isnothing(gpu) || setall!(app; gputracer = todevice(gpu, buildTracer(T)))
+@printf &quot;Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n&quot; length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))</code></pre><pre><code class="nohighlight hljs">G4GDML: Writing &#39;/tmp/jl_Snsj8HU1un.gdml&#39;...
+G4GDML: Writing definitions...
+G4GDML: Writing materials...
+G4GDML: Writing solids...
+G4GDML: Writing structure...
+G4GDML: Writing setup...
+G4GDML: Writing surfaces...
+G4GDML: Writing &#39;/tmp/jl_Snsj8HU1un.gdml&#39; done !
+Geom4hep model with 2750 volumes, 7 materials with optical properties, 20 mirrors
+</code></pre><h2 id="Event-display"><a class="docs-heading-anchor" href="#Event-display">Event display</a><a id="Event-display-1"></a><a class="docs-heading-anchor-permalink" href="#Event-display" title="Permalink"></a></h2><h3 id="Drawing-the-detector"><a class="docs-heading-anchor" href="#Drawing-the-detector">Drawing the detector</a><a id="Drawing-the-detector-1"></a><a class="docs-heading-anchor-permalink" href="#Drawing-the-detector" title="Permalink"></a></h3><p>As in the LHCb RICH1 example, we draw only the optical elements: the mirrors, the quartz windows, the photodetector planes and the beam pipe. All the other volumes are made invisible with <code>G4VisAttributes</code>.</p><pre><code class="language-julia hljs">const displayPattern = r&quot;Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)&quot;
+function setVisibility!(lv, visited=Set{String}())
+    name = String(GetName(lv))
+    name in visited &amp;&amp; return
+    push!(visited, name)
+    if occursin(r&quot;Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d&quot;, name)
+        SetVisAttributes(lv, G4VisAttributes(true, G4Colour(0.6, 0.7, 0.8, 1.0)))
+    elseif !occursin(displayPattern, name)
+        SetVisAttributes(lv, G4VisAttributes(false))
+        for i in 0:Int(GetNoDaughters(lv))-1
+            setVisibility!(GetLogicalVolume(GetDaughter(lv, i))[], visited)
+        end
+    end
+end
+setVisibility!(worldLV)
+
+function drawRich1!(s; kwargs...)
+    draw!(s, worldLV; kwargs...)
+    cam3d!(s.scene; eyeposition=Vec3f(-5m, 0.5m, 1.6m), lookat=Vec3f(0, 0, 1.6m), upvector=Vec3f(0, 1, 0), center=false)
+end</code></pre><pre><code class="nohighlight hljs">drawRich1! (generic function with 1 method)</code></pre><h3 id="A-single-event"><a class="docs-heading-anchor" href="#A-single-event">A single event</a><a id="A-single-event-1"></a><a class="docs-heading-anchor-permalink" href="#A-single-event" title="Permalink"></a></h3><p>We simulate one event with a 20 GeV/c pion in the offload mode. Geant4 tracks the pion, and the optical photons are kept and propagated again with the propagator on the CPU, this time recording their paths. We draw the pion (red), the paths of the photons computed by the propagator that are detected (blue), and the hits on the photocathodes (yellow). The photons are reflected by a spherical mirror and a flat mirror before reaching the photodetectors at the top or at the bottom.</p><pre><code class="language-julia hljs">gd = app.generator.data
+saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
+gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = [&quot;pi+&quot;], 20GeV, 20GeV, 150mrad, 150mrad
+setall!(app; mode = :offload, recordPaths = true)
+beamOn(app, 1)
+setall!(app; recordPaths = false)
+gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = saved
+evt = app.simdata[findlast(d -&gt; !isempty(d.eventPhotons), app.simdata)]   ## the thread of the event
+
+paths, hits = Vector{Point3{Float64}}[], Point3{Float64}[]
+for photon in evt.eventPhotons
+    path = Point3{Float64}[]
+    hit = propagate(data.tracer, photon; path)
+    if !isnothing(hit) &amp;&amp; rand() &lt; quantumEfficiency(photon.energy)
+        push!(paths, path)
+        push!(hits, hit)
+    end
+end
+@printf &quot;%d optical photons, %d detected\n&quot; length(evt.eventPhotons) length(hits)
+
+fig = Figure(size=(1000, 900))
+s = LScene(fig[1,1], show_axis=false)
+drawRich1!(s; transparency=true, alpha=0.3)
+lines!(s, evt.primaryPath, color=:red, linewidth=2)
+for path in paths
+    lines!(s, path, color=(:blue, 0.4), linewidth=1)
+end
+scatter!(s, hits, markersize=6, color=:yellow)</code></pre><p><img src="../LHCbRich1Offload-45.png" alt/></p><h2 id="Geant4-tracking-versus-offloading"><a class="docs-heading-anchor" href="#Geant4-tracking-versus-offloading">Geant4 tracking versus offloading</a><a id="Geant4-tracking-versus-offloading-1"></a><a class="docs-heading-anchor-permalink" href="#Geant4-tracking-versus-offloading" title="Permalink"></a></h2><p>We simulate the same number of events in each mode, after a short run to compile the code (the compilation of the GPU kernel for this geometry takes some tens of seconds). The events are different (the random numbers are not the same), so the numbers of photons generated fluctuate from run to run. The fraction of the generated photons that is detected must agree within the statistical fluctuations (about 0.4%, relative, for 2000 events). In the GPU mode the photons of 100 events (about 45 000 photons) are offloaded together, or, with several Geant4 threads, of 100 events of each thread. The first run kills the photons, to measure the time of Geant4 without them.</p><p>With several Geant4 threads, the <code>:offload</code> mode already propagates the photons in parallel (each worker propagates the photons of its events), so the <code>:threads</code> mode is not used. Each worker also offloads its own batches to the GPU.</p><p>We simulate 2000 events, or 10 000 with several Geant4 threads, whose runs are much shorter. The number of events can be changed with the environment variable <code>RICH_EVENTS</code>.</p><pre><code class="language-julia hljs">modes = [:nophotons, :geant4, :offload]
+nthreads == 0 &amp;&amp; Threads.nthreads() &gt; 1 &amp;&amp; push!(modes, :threads)
+isnothing(gpu) || push!(modes, :gpu)
+nevents = parse(Int, get(ENV, &quot;RICH_EVENTS&quot;, nthreads &gt; 0 ? &quot;10000&quot; : &quot;2000&quot;))
+results = Dict{Symbol, NamedTuple}()
+for mode in modes
+    setall!(app; mode)
+    beamOn(app, 10)
+    time = @elapsed beamOn(app, nevents)
+    results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime)
+    mode == :gpu &amp;&amp; @printf &quot;GPU: %d photons in %d batches\n&quot; data.nGenerated data.nBatches
+end
+
+@printf &quot;%-8s %10s %9s %9s %10s\n&quot; &quot;mode&quot; &quot;generated&quot; &quot;detected&quot; &quot;per event&quot; &quot;detected/generated&quot;
+for mode in filter(!=(:nophotons), modes)
+    r = results[mode]
+    @printf &quot;%-8s %10d %9d %9.1f %9.2f ± %.2f %%\n&quot; mode r.generated r.detected r.detected/nevents 100r.detected/r.generated 100sqrt(r.detected)/r.generated
+end</code></pre><pre><code class="nohighlight hljs">mode      generated  detected per event detected/generated
+geant4       887145     61191      30.6      6.90 ± 0.03 %
+offload      855885     59602      29.8      6.96 ± 0.03 %
+threads      843444     59150      29.6      7.01 ± 0.03 %
+</code></pre><h3 id="Speedup"><a class="docs-heading-anchor" href="#Speedup">Speedup</a><a id="Speedup-1"></a><a class="docs-heading-anchor-permalink" href="#Speedup" title="Permalink"></a></h3><p>The time spent on the optical photons in each mode is the time of the run minus the time of the run without them (<code>:nophotons</code>). In the offload modes it includes the copy of the photons in the stacking action, and on the GPU the conversion of the photons and the copies to and from the GPU. These are wall-clock times, so they also hold with several Geant4 threads. The speedup of the run compares the total times, and the speedup of the photons compares the time per photon spent by Geant4 and by the propagator (the runs do not have the same number of photons).</p><pre><code class="language-julia hljs">g4 = results[:geant4]
+rest = results[:nophotons].time                                    ## Geant4 without the photons
+g4PerPhoton = (g4.time - rest) / g4.generated
+@printf &quot;Geant4 without the optical photons: %.2f s for %d events (%d Geant4 threads, %d Julia threads)\n&quot; rest nevents nthreads Threads.nthreads()
+@printf &quot;%-8s %8s %12s %12s %8s %8s\n&quot; &quot;mode&quot; &quot;run [s]&quot; &quot;photons [s]&quot; &quot;per photon&quot; &quot;run&quot; &quot;photons&quot;
+for mode in filter(!=(:nophotons), modes)
+    r = results[mode]
+    tphotons = r.time - rest
+    @printf &quot;%-8s %8.2f %12.2f %9.2f µs %7.1fx %7.1fx\n&quot; mode r.time tphotons 1e6tphotons/r.generated g4.time/r.time g4PerPhoton/(tphotons/r.generated)
+end</code></pre><pre><code class="nohighlight hljs">Geant4 without the optical photons: 1.62 s for 2000 events (0 Geant4 threads, 4 Julia threads)
+mode      run [s]  photons [s]   per photon      run  photons
+geant4      26.18        24.56     27.68 µs     1.0x     1.0x
+offload     10.69         9.07     10.60 µs     2.4x     2.6x
+threads      5.95         4.33      5.13 µs     4.4x     5.4x
+</code></pre><p>The propagator spends most of its time in the navigation. Most photons are emitted in the C₄F₁₀ volume <code>lvRich1SubMaster</code>, a boolean solid with 36 daughters, and most of the time of a step goes into the distance to the boundary of this boolean solid, computed with the general algorithm of Geom4hep. This is why a photon takes several µs here, while in the simple geometry of the RICH example it takes less than 1 µs.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../LHCbRich1/">« LHCb RICH1 Detector</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Friday 11 December 2026 10:35">Friday 11 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
