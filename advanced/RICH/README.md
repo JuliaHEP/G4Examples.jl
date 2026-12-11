@@ -308,6 +308,27 @@ per photon), and the propagator in the worker threads keeps an advantage of 1.6�
 helps on the M2, probably because the eight workers send their batches at the same time, and the
 CPU cores that prepare the batches are also the ones running Geant4 (this has not been measured).
 
+On the Linux server with the Tesla T4, with 8 Geant4 threads, 8 Julia threads and 10 000 events
+(about 4.3 million photons per mode, one run):
+
+| Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
+|---|---|---|---|---|
+| Geant4 tracking | 23.5 s | 5.1 µs | 1 | 1 |
+| Propagator, in the worker threads | 11.0 s | 2.2 µs | 2.1 | 2.4 |
+| Propagator, Tesla T4 GPU (Float32) | 13.4 s | 2.8 µs | 1.8 | 1.8 |
+
+Geant4 without the optical photons takes 1.65 s. Geant4 tracks the photons about 7 times faster
+with 8 threads than with one (34 µs per photon in a single-threaded run with 2000 events). Here the
+GPU still helps, but less than propagating the photons in the worker threads. In the same
+single-threaded run, the propagator took 15.1 µs per photon on one thread, 3.5 µs on 8 Julia
+threads and 4.5 µs on the GPU.
+
+With several Geant4 threads, the GPU kernel must be compiled before the runs, on the main thread.
+CUDA compiles a kernel by running NVIDIA's `ptxas` program, and waiting for a program needs the
+event loop of Julia, which runs on the main thread. During `beamOn` the main thread waits for the
+Geant4 workers, so a worker that compiled the kernel would wait forever. The example compiles the
+kernel by propagating one photon from the main thread after building the tracer.
+
 ```sh
 RICH_G4_THREADS=8 julia --project=. advanced/RICH/LHCbRich1Offload.jl
 ```
