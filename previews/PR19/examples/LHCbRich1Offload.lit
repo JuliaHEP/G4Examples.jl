@@ -474,6 +474,16 @@ buildTracer(FT) = OpticalTracer{FT}(exported;
                       detectors = [prefix * "lvRichPMTPhCathode"])
 setall!(app; tracer = buildTracer(Float64))
 isnothing(gpu) || setall!(app; gputracer = todevice(gpu, buildTracer(T)))
+
+# The GPU kernel is compiled the first time it is used. CUDA does it by running NVIDIA's `ptxas`
+# program, and waiting for a program needs the event loop of Julia, which runs on the main thread.
+# With several Geant4 threads the main thread is blocked in `beamOn` while the workers simulate the
+# events, so a worker that compiled the kernel would wait forever. We therefore compile it here, on
+# the main thread, by propagating one photon.
+if !isnothing(gpu)
+    photon = OpticalPhoton(Vec3(0., 0., 1.5m), Vec3(0., 0., 1.), Vec3(1., 0., 0.), 3eV, 0., true)
+    offload(gpu, data.gputracer, [PhotonState{T}(photon)])
+end
 @printf "Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n" length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))
 
 # ## Event display
