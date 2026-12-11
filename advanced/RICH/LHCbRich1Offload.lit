@@ -13,6 +13,7 @@
 # photons are propagated on the CPU, on one or all the threads, and, if there is one, on a GPU (an
 # NVIDIA GPU with CUDA, or an Apple GPU with Metal) with the kernel of
 # [RICH Detector with Optical Photons Offloaded to a GPU](@ref) ([RICHTracerGPU.jl](@ref)).
+# Geant4 itself can also run on several worker threads.
 #
 # The example shows:
 # - building the propagator for a large geometry read from GDML: the optical properties of the
@@ -20,6 +21,8 @@
 #   found from the border surfaces of the file
 # - collecting the optical photons in the stacking action and propagating them at the end of the
 #   event, on one or several threads, or in batches of events on a GPU
+# - running Geant4 multithreaded, with one copy of the simulation data per worker thread, merged
+#   at the end of the run
 # - plotting the optical properties used by the propagator, and drawing an event with the paths of
 #   the photons computed by the propagator
 # - measuring the speedup of the offloading
@@ -165,7 +168,9 @@ lines!(ax3, energies/eV, quantumEfficiency.(energies))
 # The detector is `lvRich1Master` placed at z = 1.5 m in a world box of air, as in the LHCb RICH1
 # example. The physics list is `FTFP_BERT` with `G4OpticalPhysics`, and each event has one pion, kaon
 # or proton coming from the origin, within the acceptance of RICH1. The parameters of the generator
-# are in its data, so that they can be changed for the event display.
+# are in its data, so that they can be changed for the event display. The generator data is shared
+# by the Geant4 worker threads, so each thread has its own particle gun, created by `init` and found
+# with the thread ID.
 parser = G4GDMLParser()
 try
     Read(parser, rich1file, false)
@@ -193,7 +198,8 @@ struct Rich1Physics <: G4VUserPhysicsList
 end
 
 mutable struct GunData <: G4JLGeneratorData
-    gun::Union{Nothing, CxxPtr{G4ParticleGun}}
+    guns::Dict{Int, CxxPtr{G4ParticleGun}}         ## particle gun of each thread
+    lock::ReentrantLock
     particles::Vector{String}
     pmin::Float64
     pmax::Float64
@@ -202,11 +208,14 @@ mutable struct GunData <: G4JLGeneratorData
 end
 function RICHGunGenerator(; particles=["pi+", "kaon+", "proton"], pmin=2GeV, pmax=100GeV, θmin=30mrad, θmax=250mrad)
     function init(data::GunData, ::Any)
-        data.gun = move!(G4ParticleGun())
-        SetParticlePosition(data.gun, G4ThreeVector(0, 0, 0))
+        gun = move!(G4ParticleGun())
+        SetParticlePosition(gun, G4ThreeVector(0, 0, 0))
+        lock(data.lock) do
+            data.guns[G4Threading!G4GetThreadId()] = gun
+        end
     end
     function generate(evt::G4Event, data::GunData)::Nothing
-        gun = data.gun
+        gun = data.guns[G4Threading!G4GetThreadId()]
         SetParticleByName(gun, rand(data.particles))
         mass = gun |> GetParticleDefinition |> GetPDGMass
         momentum = data.pmin * (data.pmax/data.pmin)^rand()
@@ -216,7 +225,7 @@ function RICHGunGenerator(; particles=["pi+", "kaon+", "proton"], pmin=2GeV, pma
         SetParticleMomentumDirection(gun, G4ThreeVector(sinθ * cos(ϕ), sinθ * sin(ϕ), cosθ))
         GeneratePrimaryVertex(gun, CxxPtr(evt))
     end
-    G4JLPrimaryGenerator("RICHGun", GunData(nothing, particles, pmin, pmax, θmin, θmax);
+    G4JLPrimaryGenerator("RICHGun", GunData(Dict(), ReentrantLock(), particles, pmin, pmax, θmin, θmax);
                          init_method=init, generate_method=generate)
 end
 
@@ -250,11 +259,26 @@ if T == Float64 && !(@isdefined(CUDA) && gpu isa CUDABackend)
 end
 @printf "GPU: %s, precision: %s, Julia threads: %d\n" something(gpu, "none") T Threads.nthreads()
 
+# ### Choose the number of Geant4 threads
+# By default Geant4 runs on one thread (sequential mode). With the environment variable
+# `RICH_G4_THREADS=n`, it runs on `n` worker threads (`G4MTRunManager`). These are not the Julia
+# threads given by `julia -t`: the worker threads are created by Geant4 and adopted by Julia. Each
+# worker then propagates the photons of its own events, so the propagation is also done in parallel.
+nthreads = parse(Int, get(ENV, "RICH_G4_THREADS", "0"))
+@printf "Geant4 worker threads: %d\n" nthreads
+
 # ## Define the Simulation Data
 # The simulation data selects the mode (`:geant4` to track the photons in Geant4, `:offload` to
-# propagate them on one thread, `:threads` to propagate them on all the threads, `:gpu` to propagate
-# them on the GPU), and accumulates the numbers of photons generated (counted in the stacking action,
-# in all the modes) and detected, and the time spent in the propagator.
+# propagate them on the thread of the event, `:threads` to propagate them on all the Julia threads,
+# `:gpu` to propagate them on the GPU, and `:nophotons` to kill them without propagating them, to
+# measure the time of Geant4 without the optical photons), and accumulates the numbers of photons
+# generated (counted in the stacking action, in all the modes) and detected, and the time spent in
+# the propagator.
+#
+# With several Geant4 threads, each thread has its own copy of the simulation data (`app.simdata`,
+# with the copy of the master thread first), and `getSIMdata(app)` returns the copy of the calling
+# thread. The copies of the worker threads are merged into the copy of the master at the end of the
+# run, with `Base.merge!`.
 #
 # A GPU needs many photons at once to be efficient: launching a kernel and copying the data costs
 # some tens of microseconds, and an event has only a few hundred photons. In the GPU mode the photons
@@ -285,6 +309,14 @@ mutable struct RICHSimData <: G4JLSimulationData
             CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.,
             false, Point3{Float64}[], OpticalPhoton[])
 end
+function Base.merge!(x::RICHSimData, y::RICHSimData)
+    x.nEvents += y.nEvents
+    x.nBatches += y.nBatches
+    x.nGenerated += y.nGenerated
+    x.nDetected += y.nDetected
+    x.offloadTime += y.offloadTime
+    return x
+end
 
 # ## Define the User Actions
 # - **stackaction** counts the optical photons, and in the offload modes copies them into
@@ -297,7 +329,9 @@ end
 # - **endevent**, in the offload modes, propagates the photons of the event and applies the quantum
 #   efficiency. In the GPU mode it adds them to the batch, and offloads the batch when it is complete.
 #   For the event display it keeps a copy of the photons.
-# - **endrun**, in the GPU mode, offloads the last (incomplete) batch.
+# - **endrun**, in the GPU mode, offloads the last (incomplete) batch. With several Geant4 threads,
+#   the end of the run of the master thread comes after the ones of the workers, and merges their
+#   data.
 function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.opticalphoton = FindParticle("opticalphoton")
@@ -313,6 +347,7 @@ function stackaction(track::G4Track, app::G4JLApplication)::G4ClassificationOfNe
     GetParticleDefinition(track) == data.opticalphoton || return fUrgent
     data.nGenerated += 1
     data.mode == :geant4 && return fUrgent
+    data.mode == :nophotons && return fKill
     push!(data.optphotons, OpticalPhoton(toVec3(GetPosition(track)[]), toVec3(GetMomentumDirection(track)[]),
                                          toVec3(GetPolarization(track)[]), GetTotalEnergy(track),
                                          GetGlobalTime(track), GetParentID(track) == 1))
@@ -384,7 +419,7 @@ function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     if data.mode == :gpu
         append!(data.pending, data.optphotons)
         data.nEvents % data.batchSize == 0 && flush!(data)
-    elseif data.mode != :geant4
+    elseif data.mode in (:offload, :threads)
         data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.tracer, data.optphotons; threaded = data.mode == :threads)
     end
     return
@@ -393,14 +428,21 @@ end
 function endrun(run::G4Run, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.mode == :gpu && flush!(data)
+    if app.nthreads > 0 && G4Threading!G4GetThreadId() < 0     ## master thread
+        foldl(merge!, app.simdata[2:end]; init=data)
+    end
     return
 end
+
+# The settings of the simulation data (mode, tracers, ...) must be set in the copies of all the
+# threads.
+setall!(app; kwargs...) = foreach(d -> foreach(((k, v),) -> setproperty!(d, k, v), pairs(kwargs)), app.simdata)
 
 # ## Create the Application
 app = G4JLApplication(; detector = Rich1Detector(worldPV),
                         simdata = RICHSimData(backend = gpu),
                         generator = RICHGunGenerator(),
-                        nthreads = 0,
+                        nthreads = nthreads,
                         physics_type = Rich1Physics,
                         stackaction_method = stackaction,
                         stepaction_method = stepaction,
@@ -419,7 +461,9 @@ initialize(app)
 # Geom4hep. The materials and the mirrors of the propagator are the ones of the exported geometry,
 # whose names have no `0x...` suffix. The photodetectors are the photocathodes of the MaPMTs. The
 # energy grid of the tables covers the range of the refractive index of the gas. The CPU propagator
-# is in double precision, and the GPU one in the precision `T` of the GPU, copied to the GPU.
+# is in double precision, and the GPU one in the precision `T` of the GPU, copied to the GPU. The
+# tracers are only read, so the threads share them. `data` is the simulation data of the master
+# thread, where the results of the runs are.
 data = getSIMdata(app)
 exported = exportGDML()
 present(name) = occursin("name=\"$name\"", read(exported, String))
@@ -428,8 +472,18 @@ buildTracer(FT) = OpticalTracer{FT}(exported;
                       energies = range(1.5eV, 7.5eV, length=241),
                       mirrors = filter(p -> present(p.first), mirrors),
                       detectors = [prefix * "lvRichPMTPhCathode"])
-data.tracer = buildTracer(Float64)
-isnothing(gpu) || (data.gputracer = todevice(gpu, buildTracer(T)))
+setall!(app; tracer = buildTracer(Float64))
+isnothing(gpu) || setall!(app; gputracer = todevice(gpu, buildTracer(T)))
+
+# The GPU kernel is compiled the first time it is used. CUDA does it by running NVIDIA's `ptxas`
+# program, and waiting for a program needs the event loop of Julia, which runs on the main thread.
+# With several Geant4 threads the main thread is blocked in `beamOn` while the workers simulate the
+# events, so a worker that compiled the kernel would wait forever. We therefore compile it here, on
+# the main thread, by propagating one photon.
+if !isnothing(gpu)
+    photon = OpticalPhoton(Vec3(0., 0., 1.5m), Vec3(0., 0., 1.), Vec3(1., 0., 0.), 3eV, 0., true)
+    offload(gpu, data.gputracer, [PhotonState{T}(photon)])
+end
 @printf "Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n" length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))
 
 # ## Event display
@@ -467,13 +521,14 @@ end
 gd = app.generator.data
 saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = ["pi+"], 20GeV, 20GeV, 150mrad, 150mrad
-data.mode, data.recordPaths = :offload, true
+setall!(app; mode = :offload, recordPaths = true)
 beamOn(app, 1)
-data.recordPaths = false
+setall!(app; recordPaths = false)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = saved
+evt = app.simdata[findlast(d -> !isempty(d.eventPhotons), app.simdata)]   ## the thread of the event
 
 paths, hits = Vector{Point3{Float64}}[], Point3{Float64}[]
-for photon in data.eventPhotons
+for photon in evt.eventPhotons
     path = Point3{Float64}[]
     hit = propagate(data.tracer, photon; path)
     if !isnothing(hit) && rand() < quantumEfficiency(photon.energy)
@@ -481,12 +536,12 @@ for photon in data.eventPhotons
         push!(hits, hit)
     end
 end
-@printf "%d optical photons, %d detected\n" length(data.eventPhotons) length(hits)
+@printf "%d optical photons, %d detected\n" length(evt.eventPhotons) length(hits)
 
 fig = Figure(size=(1000, 900))
 s = LScene(fig[1,1], show_axis=false)
 drawRich1!(s; transparency=true, alpha=0.3)
-lines!(s, data.primaryPath, color=:red, linewidth=2)
+lines!(s, evt.primaryPath, color=:red, linewidth=2)
 for path in paths
     lines!(s, path, color=(:blue, 0.4), linewidth=1)
 end
@@ -500,15 +555,23 @@ scatter!(s, hits, markersize=6, color=:yellow)
 # compilation of the GPU kernel for this geometry takes some tens of seconds). The events are
 # different (the random numbers are not the same), so the numbers of photons generated fluctuate
 # from run to run. The fraction of the generated photons that is detected must agree within the
-# statistical fluctuations (about 1% for 500 events). In the GPU mode the photons of 100 events
-# (about 45 000 photons) are offloaded together.
-modes = [:geant4, :offload]
-Threads.nthreads() > 1 && push!(modes, :threads)
+# statistical fluctuations (about 0.4%, relative, for 2000 events). In the GPU mode the photons of 100 events
+# (about 45 000 photons) are offloaded together, or, with several Geant4 threads, of 100 events of
+# each thread. The first run kills the photons, to measure the time of Geant4 without them.
+#
+# With several Geant4 threads, the `:offload` mode already propagates the photons in parallel (each
+# worker propagates the photons of its events), so the `:threads` mode is not used. Each worker
+# also offloads its own batches to the GPU.
+#
+# We simulate 2000 events, or 10 000 with several Geant4 threads, whose runs are much shorter. The
+# number of events can be changed with the environment variable `RICH_EVENTS`.
+modes = [:nophotons, :geant4, :offload]
+nthreads == 0 && Threads.nthreads() > 1 && push!(modes, :threads)
 isnothing(gpu) || push!(modes, :gpu)
-nevents = 500
+nevents = parse(Int, get(ENV, "RICH_EVENTS", nthreads > 0 ? "10000" : "2000"))
 results = Dict{Symbol, NamedTuple}()
 for mode in modes
-    data.mode = mode
+    setall!(app; mode)
     beamOn(app, 10)
     time = @elapsed beamOn(app, nevents)
     results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime)
@@ -516,25 +579,26 @@ for mode in modes
 end
 
 @printf "%-8s %10s %9s %9s %10s\n" "mode" "generated" "detected" "per event" "detected/generated"
-for mode in modes
+for mode in filter(!=(:nophotons), modes)
     r = results[mode]
     @printf "%-8s %10d %9d %9.1f %9.2f ± %.2f %%\n" mode r.generated r.detected r.detected/nevents 100r.detected/r.generated 100sqrt(r.detected)/r.generated
 end
 
 # ### Speedup
-# The time of the run in the offload modes is the time of Geant4 without the optical photons plus
-# the time in the propagator. The time spent by Geant4 on the photons is the difference between the
-# Geant4 run and the rest of an offloaded run. The speedup of the run compares the total times, and
-# the speedup of the photons compares the time per photon spent by Geant4 and by the propagator (the
-# runs do not have the same number of photons).
+# The time spent on the optical photons in each mode is the time of the run minus the time of the
+# run without them (`:nophotons`). In the offload modes it includes the copy of the photons in the
+# stacking action, and on the GPU the conversion of the photons and the copies to and from the GPU.
+# These are wall-clock times, so they also hold with several Geant4 threads. The speedup of the run
+# compares the total times, and the speedup of the photons compares the time per photon spent by
+# Geant4 and by the propagator (the runs do not have the same number of photons).
 g4 = results[:geant4]
-rest = results[:offload].time - results[:offload].offload          ## Geant4 without the photons
+rest = results[:nophotons].time                                    ## Geant4 without the photons
 g4PerPhoton = (g4.time - rest) / g4.generated
-@printf "Geant4 without the optical photons: %.2f s for %d events (%d threads available)\n" rest nevents Threads.nthreads()
+@printf "Geant4 without the optical photons: %.2f s for %d events (%d Geant4 threads, %d Julia threads)\n" rest nevents nthreads Threads.nthreads()
 @printf "%-8s %8s %12s %12s %8s %8s\n" "mode" "run [s]" "photons [s]" "per photon" "run" "photons"
-for mode in modes
+for mode in filter(!=(:nophotons), modes)
     r = results[mode]
-    tphotons = mode == :geant4 ? r.time - rest : r.offload
+    tphotons = r.time - rest
     @printf "%-8s %8.2f %12.2f %9.2f µs %7.1fx %7.1fx\n" mode r.time tphotons 1e6tphotons/r.generated g4.time/r.time g4PerPhoton/(tphotons/r.generated)
 end
 

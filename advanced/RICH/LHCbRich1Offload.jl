@@ -117,7 +117,8 @@ struct Rich1Physics <: G4VUserPhysicsList
 end
 
 mutable struct GunData <: G4JLGeneratorData
-    gun::Union{Nothing, CxxPtr{G4ParticleGun}}
+    guns::Dict{Int, CxxPtr{G4ParticleGun}}         ## particle gun of each thread
+    lock::ReentrantLock
     particles::Vector{String}
     pmin::Float64
     pmax::Float64
@@ -126,11 +127,14 @@ mutable struct GunData <: G4JLGeneratorData
 end
 function RICHGunGenerator(; particles=["pi+", "kaon+", "proton"], pmin=2GeV, pmax=100GeV, θmin=30mrad, θmax=250mrad)
     function init(data::GunData, ::Any)
-        data.gun = move!(G4ParticleGun())
-        SetParticlePosition(data.gun, G4ThreeVector(0, 0, 0))
+        gun = move!(G4ParticleGun())
+        SetParticlePosition(gun, G4ThreeVector(0, 0, 0))
+        lock(data.lock) do
+            data.guns[G4Threading!G4GetThreadId()] = gun
+        end
     end
     function generate(evt::G4Event, data::GunData)::Nothing
-        gun = data.gun
+        gun = data.guns[G4Threading!G4GetThreadId()]
         SetParticleByName(gun, rand(data.particles))
         mass = gun |> GetParticleDefinition |> GetPDGMass
         momentum = data.pmin * (data.pmax/data.pmin)^rand()
@@ -140,7 +144,7 @@ function RICHGunGenerator(; particles=["pi+", "kaon+", "proton"], pmin=2GeV, pma
         SetParticleMomentumDirection(gun, G4ThreeVector(sinθ * cos(ϕ), sinθ * sin(ϕ), cosθ))
         GeneratePrimaryVertex(gun, CxxPtr(evt))
     end
-    G4JLPrimaryGenerator("RICHGun", GunData(nothing, particles, pmin, pmax, θmin, θmax);
+    G4JLPrimaryGenerator("RICHGun", GunData(Dict(), ReentrantLock(), particles, pmin, pmax, θmin, θmax);
                          init_method=init, generate_method=generate)
 end
 
@@ -161,6 +165,9 @@ if T == Float64 && !(@isdefined(CUDA) && gpu isa CUDABackend)
     T = Float32
 end
 @printf "GPU: %s, precision: %s, Julia threads: %d\n" something(gpu, "none") T Threads.nthreads()
+
+nthreads = parse(Int, get(ENV, "RICH_G4_THREADS", "0"))
+@printf "Geant4 worker threads: %d\n" nthreads
 
 mutable struct RICHSimData <: G4JLSimulationData
     mode::Symbol
@@ -185,6 +192,14 @@ mutable struct RICHSimData <: G4JLSimulationData
             CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.,
             false, Point3{Float64}[], OpticalPhoton[])
 end
+function Base.merge!(x::RICHSimData, y::RICHSimData)
+    x.nEvents += y.nEvents
+    x.nBatches += y.nBatches
+    x.nGenerated += y.nGenerated
+    x.nDetected += y.nDetected
+    x.offloadTime += y.offloadTime
+    return x
+end
 
 function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
@@ -201,6 +216,7 @@ function stackaction(track::G4Track, app::G4JLApplication)::G4ClassificationOfNe
     GetParticleDefinition(track) == data.opticalphoton || return fUrgent
     data.nGenerated += 1
     data.mode == :geant4 && return fUrgent
+    data.mode == :nophotons && return fKill
     push!(data.optphotons, OpticalPhoton(toVec3(GetPosition(track)[]), toVec3(GetMomentumDirection(track)[]),
                                          toVec3(GetPolarization(track)[]), GetTotalEnergy(track),
                                          GetGlobalTime(track), GetParentID(track) == 1))
@@ -268,7 +284,7 @@ function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     if data.mode == :gpu
         append!(data.pending, data.optphotons)
         data.nEvents % data.batchSize == 0 && flush!(data)
-    elseif data.mode != :geant4
+    elseif data.mode in (:offload, :threads)
         data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.tracer, data.optphotons; threaded = data.mode == :threads)
     end
     return
@@ -277,13 +293,18 @@ end
 function endrun(run::G4Run, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.mode == :gpu && flush!(data)
+    if app.nthreads > 0 && G4Threading!G4GetThreadId() < 0     ## master thread
+        foldl(merge!, app.simdata[2:end]; init=data)
+    end
     return
 end
+
+setall!(app; kwargs...) = foreach(d -> foreach(((k, v),) -> setproperty!(d, k, v), pairs(kwargs)), app.simdata)
 
 app = G4JLApplication(; detector = Rich1Detector(worldPV),
                         simdata = RICHSimData(backend = gpu),
                         generator = RICHGunGenerator(),
-                        nthreads = 0,
+                        nthreads = nthreads,
                         physics_type = Rich1Physics,
                         stackaction_method = stackaction,
                         stepaction_method = stepaction,
@@ -304,8 +325,13 @@ buildTracer(FT) = OpticalTracer{FT}(exported;
                       energies = range(1.5eV, 7.5eV, length=241),
                       mirrors = filter(p -> present(p.first), mirrors),
                       detectors = [prefix * "lvRichPMTPhCathode"])
-data.tracer = buildTracer(Float64)
-isnothing(gpu) || (data.gputracer = todevice(gpu, buildTracer(T)))
+setall!(app; tracer = buildTracer(Float64))
+isnothing(gpu) || setall!(app; gputracer = todevice(gpu, buildTracer(T)))
+
+if !isnothing(gpu)
+    photon = OpticalPhoton(Vec3(0., 0., 1.5m), Vec3(0., 0., 1.), Vec3(1., 0., 0.), 3eV, 0., true)
+    offload(gpu, data.gputracer, [PhotonState{T}(photon)])
+end
 @printf "Geom4hep model with %d volumes, %d materials with optical properties, %d mirrors\n" length(data.tracer.surface) count(present, keys(optics)) count(present, keys(mirrors))
 
 const displayPattern = r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
@@ -332,13 +358,14 @@ end
 gd = app.generator.data
 saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = ["pi+"], 20GeV, 20GeV, 150mrad, 150mrad
-data.mode, data.recordPaths = :offload, true
+setall!(app; mode = :offload, recordPaths = true)
 beamOn(app, 1)
-data.recordPaths = false
+setall!(app; recordPaths = false)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = saved
+evt = app.simdata[findlast(d -> !isempty(d.eventPhotons), app.simdata)]   ## the thread of the event
 
 paths, hits = Vector{Point3{Float64}}[], Point3{Float64}[]
-for photon in data.eventPhotons
+for photon in evt.eventPhotons
     path = Point3{Float64}[]
     hit = propagate(data.tracer, photon; path)
     if !isnothing(hit) && rand() < quantumEfficiency(photon.energy)
@@ -346,25 +373,25 @@ for photon in data.eventPhotons
         push!(hits, hit)
     end
 end
-@printf "%d optical photons, %d detected\n" length(data.eventPhotons) length(hits)
+@printf "%d optical photons, %d detected\n" length(evt.eventPhotons) length(hits)
 
 fig = Figure(size=(1000, 900))
 s = LScene(fig[1,1], show_axis=false)
 drawRich1!(s; transparency=true, alpha=0.3)
-lines!(s, data.primaryPath, color=:red, linewidth=2)
+lines!(s, evt.primaryPath, color=:red, linewidth=2)
 for path in paths
     lines!(s, path, color=(:blue, 0.4), linewidth=1)
 end
 scatter!(s, hits, markersize=6, color=:yellow)
 display(fig)
 
-modes = [:geant4, :offload]
-Threads.nthreads() > 1 && push!(modes, :threads)
+modes = [:nophotons, :geant4, :offload]
+nthreads == 0 && Threads.nthreads() > 1 && push!(modes, :threads)
 isnothing(gpu) || push!(modes, :gpu)
-nevents = 500
+nevents = parse(Int, get(ENV, "RICH_EVENTS", nthreads > 0 ? "10000" : "2000"))
 results = Dict{Symbol, NamedTuple}()
 for mode in modes
-    data.mode = mode
+    setall!(app; mode)
     beamOn(app, 10)
     time = @elapsed beamOn(app, nevents)
     results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime)
@@ -372,18 +399,18 @@ for mode in modes
 end
 
 @printf "%-8s %10s %9s %9s %10s\n" "mode" "generated" "detected" "per event" "detected/generated"
-for mode in modes
+for mode in filter(!=(:nophotons), modes)
     r = results[mode]
     @printf "%-8s %10d %9d %9.1f %9.2f ± %.2f %%\n" mode r.generated r.detected r.detected/nevents 100r.detected/r.generated 100sqrt(r.detected)/r.generated
 end
 
 g4 = results[:geant4]
-rest = results[:offload].time - results[:offload].offload          ## Geant4 without the photons
+rest = results[:nophotons].time                                    ## Geant4 without the photons
 g4PerPhoton = (g4.time - rest) / g4.generated
-@printf "Geant4 without the optical photons: %.2f s for %d events (%d threads available)\n" rest nevents Threads.nthreads()
+@printf "Geant4 without the optical photons: %.2f s for %d events (%d Geant4 threads, %d Julia threads)\n" rest nevents nthreads Threads.nthreads()
 @printf "%-8s %8s %12s %12s %8s %8s\n" "mode" "run [s]" "photons [s]" "per photon" "run" "photons"
-for mode in modes
+for mode in filter(!=(:nophotons), modes)
     r = results[mode]
-    tphotons = mode == :geant4 ? r.time - rest : r.offload
+    tphotons = r.time - rest
     @printf "%-8s %8.2f %12.2f %9.2f µs %7.1fx %7.1fx\n" mode r.time tphotons 1e6tphotons/r.generated g4.time/r.time g4PerPhoton/(tphotons/r.generated)
 end
