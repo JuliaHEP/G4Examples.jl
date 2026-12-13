@@ -7,8 +7,8 @@
 #     thread, local memory per thread (stack and register spills, which live in slow device memory),
 #     theoretical occupancy, and kernel time per photon;
 #  2. prints the kernel time per photon for several batch sizes (number of photons per launch);
-#  3. saves the PTX code of the kernel and lists the local memory (stack frame) of each of its functions,
-#     with the size of the values they return, which go through the stack.
+#  3. saves the PTX code of the kernel (all its functions) and assembles it again with `ptxas --verbose`,
+#     which reports the stack frame and the register spills of each function.
 #
 # KernelAbstractions does not expose the compiled CUDA kernel, so a method of `cufunction`, more specific
 # than CUDA.jl's, records it. This relies on KernelAbstractions compiling through `cufunction`, which is
@@ -65,7 +65,7 @@ kernels = Dict{Int,Any}()
 for wg in (32, 64, 128, 256, 512)
     recorded[] = nothing
     if wg == 128      # a size the example did not compile: the PTX hook only sees kernels being compiled
-        open(io -> CUDA.@device_code_ptx(io=io, offload(gpu, data.gputracer, photons[1:wg]; workgroupsize=wg)), ptxfile, "w")
+        open(io -> CUDA.@device_code_ptx(io=io, dump_module=true, offload(gpu, data.gputracer, photons[1:wg]; workgroupsize=wg)), ptxfile, "w")
     else
         offload(gpu, data.gputracer, photons[1:wg]; workgroupsize=wg)      # compiles the kernel
     end
@@ -89,10 +89,31 @@ if haskey(kernels, 256)
     end
 end
 
-#---3. Stack frames of the functions of the kernel, from the PTX code-----------------------------------
-# a function starts with `.entry name(` or `.func (.param ... func_retval0[N]) name(`; its local memory
-# is declared as `.local .align A .b8 __local_depotK[N];`. Declarations without a body end with `;`.
-function stackframes(ptxfile)
+#---3. Stack frames of the functions of the kernel---------------------------------------------------
+# The PTX module of the kernel (with all its functions, `dump_module=true`) is assembled again with
+# `ptxas --verbose`, which reports for each function its stack frame and register spills:
+#   ptxas info    : Function properties for julia__trace_10_27031
+#       6144 bytes stack frame, 120 bytes spill stores, 120 bytes spill loads
+#   ptxas info    : Used 128 registers, 6904 bytes cumulative stack size, ...
+function ptxasframes(ptxfile, arch)
+    buf = IOBuffer()                                       # ptxas writes its report to stdout or stderr
+    run(pipeline(ignorestatus(`$(CU.CUDA_Compiler.ptxas()) --verbose --gpu-name $arch --output-file /dev/null $ptxfile`); stdout=buf, stderr=buf))
+    log = String(take!(buf))
+    frames = Tuple{String,Int,Int,Int}[]                  # (function, stack frame, spill stores, spill loads)
+    name = ""
+    for line in split(log, '\n')
+        if (m = match(r"Function properties for (\S+)", line)) !== nothing
+            name = m[1]
+        elseif (m = match(r"(\d+) bytes stack frame, (\d+) bytes spill stores, (\d+) bytes spill loads", line)) !== nothing
+            push!(frames, (name, parse(Int, m[1]), parse(Int, m[2]), parse(Int, m[3])))
+        end
+    end
+    used = [m.match for m in eachmatch(r"Used \d+ registers[^\n]*", log)]
+    return sort!(frames; by = f -> -f[2]), used, log
+end
+
+# without ptxas: the local memory that the PTX code declares in each function (`__local_depotK[N]`)
+function ptxframes(ptxfile)
     frames = Tuple{String,Int,Int,Int}[]                  # (function, local depot, returned bytes, byval params)
     name, retval, params, inheader = "", 0, 0, false
     for line in eachline(ptxfile)
@@ -113,15 +134,32 @@ function stackframes(ptxfile)
     end
     return sort!(frames; by = f -> -f[2])
 end
+
+short(s) = first(replace(s, r"^julia_" => "", r"_\d+$" => ""), 100)
 if isfile(ptxfile) && filesize(ptxfile) > 0
-    frames = stackframes(ptxfile)
-    short(s) = replace(s, r"^julia_" => "", r"_\d+$" => "")
-    @printf "\nPTX code saved in %s (workgroup 128): %d functions, local memory per function (before ptxas)\n" ptxfile length(frames)
-    @printf "%10s %12s %12s  %s\n" "local [B]" "returns [B]" "params [B]" "function"
-    for (f, depot, ret, par) in frames
-        (depot > 0 || ret > 0) && @printf "%10d %12d %12d  %s\n" depot ret par first(short(f), 100)
+    arch = "sm_" * join(Int[CU.capability(dev).major, CU.capability(dev).minor])
+    frames, used, log = try
+        ptxasframes(ptxfile, arch)
+    catch err
+        Tuple{String,Int,Int,Int}[], String[], sprint(showerror, err)
     end
-    @printf "%10d %12s %12s  total of the frames (a call chain uses a subset)\n" sum(f -> f[2], frames; init=0) "" ""
+    if !isempty(frames)
+        @printf "\nptxas --verbose on %s (workgroup 128, %d functions)\n" ptxfile length(frames)
+        foreach(u -> println("  ", u), used)
+        @printf "%12s %14s %13s  %s\n" "stack [B]" "spill stores" "spill loads" "function"
+        for (f, stack, st, ld) in frames
+            (stack > 0 || st > 0) && @printf "%12d %14d %13d  %s\n" stack st ld short(f)
+        end
+        @printf "%d functions without stack frame\n" count(f -> f[2] == 0 && f[3] == 0, frames)
+    else
+        @warn "ptxas did not report the functions, local memory from the PTX code instead" log=first(log, 2000)
+        frames = ptxframes(ptxfile)
+        @printf "\nPTX code in %s: %d functions, local memory per function (before ptxas)\n" ptxfile length(frames)
+        @printf "%10s %12s %12s  %s\n" "local [B]" "returns [B]" "params [B]" "function"
+        for (f, depot, ret, par) in frames
+            (depot > 0 || ret > 0) && @printf "%10d %12d %12d  %s\n" depot ret par short(f)
+        end
+    end
 else
     @warn "no PTX code captured"
 end
