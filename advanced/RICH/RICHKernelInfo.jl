@@ -9,8 +9,12 @@
 #  2. prints the kernel time per photon for several batch sizes (number of photons per launch);
 #  3. compiles the kernel with several limits of registers per thread (`maxregs`) and prints the same
 #     quantities: more registers mean fewer spills to local memory, but fewer threads per SM;
-#  4. saves the PTX code of the kernel (all its functions) and assembles it again with `ptxas --verbose`,
-#     which reports the stack frame and the register spills of each function.
+#  4. compiles the kernel with all its functions inlined (`always_inline=true`, no calls into Geom4hep)
+#     and as relocatable device code (`rdc=true`, each function gets its own registers), and prints the
+#     same quantities with the compilation time;
+#  5. saves the PTX code of the kernel (all its functions) and assembles it again with `ptxas --verbose`,
+#     which reports the register spills of each function and, with `--compile-only` (where the stacks of
+#     the functions are not added to the kernel's), the stack frame of each function.
 #
 # KernelAbstractions does not expose the compiled CUDA kernel, so a method of `cufunction`, more specific
 # than CUDA.jl's, records it. This relies on KernelAbstractions compiling through `cufunction`, which is
@@ -51,11 +55,11 @@ photons = repeat(photons, cld(max(nbatch, maximum(batches)), length(photons)))
 @printf "photons of one event (%d photons), repeated, precision %s\n" length(evt.eventPhotons) T
 
 # kernel time per photon for the first `n` photons, launched at once, repeated to measure ≥ 200 000 photons
-function kerneltime(n; workgroupsize=256)
+function kerneltime(n; workgroupsize=256, backend=gpu)
     times = Dict{Symbol,Float64}()
     reps = cld(200_000, n)
     for _ in 1:reps
-        offload(gpu, data.gputracer, photons[1:n]; workgroupsize, maxlaunch=n, times)
+        offload(backend, data.gputracer, photons[1:n]; workgroupsize, maxlaunch=n, times)
     end
     return times[:kernel] / (reps * n)
 end
@@ -105,15 +109,30 @@ for maxregs in (64, 80, 96, 128, 168, 255)
 end
 extraoptions[] = (;)
 
-#---4. Stack frames of the functions of the kernel---------------------------------------------------
+#---4. Inlined and relocatable variants of the kernel---------------------------------------------------
+@printf "\nkernel time for %d photons, variants of the compilation (workgroup 256)\n" nbatch
+@printf "%-22s %9s %10s %9s %9s %11s %12s\n" "backend" "registers" "local [B]" "blocks/SM" "occupancy" "per photon" "compile [s]"
+for (label, backend) in [("default", CUDABackend()), ("always_inline=true", CUDABackend(always_inline=true)),
+                         ("rdc=true", CUDABackend(rdc=true))]
+    recorded[] = nothing
+    try
+        tcompile = @elapsed offload(backend, data.gputracer, photons[1:256]; workgroupsize=256)
+        kernel, _ = recorded[]
+        @printf "%-22s %9d %10d %9d %8.1f%% %8.2f µs %12.1f\n" label CU.registers(kernel) CU.memory(kernel)[:local] CU.active_blocks(kernel.fun, 256) 100CU.occupancy(kernel.fun, 256) 1e6kerneltime(nbatch; backend) tcompile
+    catch err
+        @printf "%-22s failed: %s\n" label first(sprint(showerror, err), 300)
+    end
+end
+
+#---5. Stack frames of the functions of the kernel---------------------------------------------------
 # The PTX module of the kernel (with all its functions, `dump_module=true`) is assembled again with
 # `ptxas --verbose`, which reports for each function its stack frame and register spills:
 #   ptxas info    : Function properties for julia__trace_10_27031
 #       6144 bytes stack frame, 120 bytes spill stores, 120 bytes spill loads
 #   ptxas info    : Used 128 registers, 6904 bytes cumulative stack size, ...
-function ptxasframes(ptxfile, arch)
+function ptxasframes(ptxfile, arch; options=String[])
     buf = IOBuffer()                                       # ptxas writes its report to stdout or stderr
-    run(pipeline(ignorestatus(`$(CU.CUDA_Compiler.ptxas()) --verbose --gpu-name $arch --output-file /dev/null $ptxfile`); stdout=buf, stderr=buf))
+    run(pipeline(ignorestatus(`$(CU.CUDA_Compiler.ptxas()) --verbose $options --gpu-name $arch --output-file /dev/null $ptxfile`); stdout=buf, stderr=buf))
     log = String(take!(buf))
     frames = Tuple{String,Int,Int,Int}[]                  # (function, stack frame, spill stores, spill loads)
     name = ""
@@ -167,6 +186,21 @@ if isfile(ptxfile) && filesize(ptxfile) > 0
             (stack > 0 || st > 0) && @printf "%12d %14d %13d  %s\n" stack st ld short(f)
         end
         @printf "%d functions without stack frame\n" count(f -> f[2] == 0 && f[3] == 0, frames)
+        cframes, _, clog = try
+            ptxasframes(ptxfile, arch; options=["--compile-only"])
+        catch err
+            Tuple{String,Int,Int,Int}[], String[], sprint(showerror, err)
+        end
+        if isempty(cframes)
+            @warn "ptxas --compile-only did not report the functions" log=first(clog, 2000)
+        else
+            @printf "\nptxas --verbose --compile-only: stack frame of each function (the kernel's stack is its own frame plus\nthe frames of the deepest chain of calls)\n"
+            @printf "%12s %14s %13s  %s\n" "stack [B]" "spill stores" "spill loads" "function"
+            for (f, stack, st, ld) in cframes
+                (stack > 0 || st > 0) && @printf "%12d %14d %13d  %s\n" stack st ld short(f)
+            end
+            @printf "%d functions without stack frame\n" count(f -> f[2] == 0 && f[3] == 0, cframes)
+        end
     else
         @warn "ptxas did not report the functions, local memory from the PTX code instead" log=first(log, 2000)
         frames = ptxframes(ptxfile)
