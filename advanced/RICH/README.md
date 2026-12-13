@@ -341,6 +341,13 @@ run in Float64:
 RICH_GPU_PRECISION=Float64 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
 ```
 
+With `RICH_DRAW=0` the script makes no plots and no drawings, and does not load Makie, which saves
+its loading time on a server:
+
+```sh
+RICH_DRAW=0 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
+```
+
 ## Simplifications
 
 - One particle per event, and no magnetic field.

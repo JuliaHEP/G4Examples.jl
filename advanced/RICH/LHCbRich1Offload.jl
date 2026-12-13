@@ -2,7 +2,10 @@ using Geant4
 using Geant4.SystemOfUnits
 using Geant4.PhysicalConstants
 using GeometryBasics, Printf, Downloads
-using GLMakie
+drawing = get(ENV, "RICH_DRAW", "1") != "0"
+if drawing
+    using GLMakie
+end
 using KernelAbstractions
 if Sys.isapple()
     using Metal
@@ -78,6 +81,7 @@ quantumEfficiency(energy) = interpolate(qeTable, h_Planck * c_light / energy)
 
 property(material, name) = Dict(optics["_dd_Materials_RichMaterials_" * material])[name]
 mirror(name) = mirrors["_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1" * name]
+if drawing
 energies = range(1.5eV, 7.5eV, length=200)
 fig = Figure(size=(1000, 400))
 ax1 = Axis(fig[1,1], title="C₄F₁₀ refractive index", xlabel="Photon energy [eV]", ylabel="n - 1")
@@ -89,6 +93,7 @@ axislegend(ax2, position=:lb)
 ax3 = Axis(fig[1,3], title="Quantum efficiency", xlabel="Photon energy [eV]", ylabel="QE")
 lines!(ax3, energies/eV, quantumEfficiency.(energies))
 display(fig)
+end
 
 parser = G4GDMLParser()
 try
@@ -364,6 +369,7 @@ function drawRich1!(s; kwargs...)
     cam3d!(s.scene; eyeposition=Vec3f(-5m, 0.5m, 1.6m), lookat=Vec3f(0, 0, 1.6m), upvector=Vec3f(0, 1, 0), center=false)
 end
 
+if drawing
 gd = app.generator.data
 saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = ["pi+"], 20GeV, 20GeV, 150mrad, 150mrad
@@ -393,6 +399,7 @@ for path in paths
 end
 scatter!(s, hits, markersize=6, color=:yellow)
 display(fig)
+end
 
 modes = [:nophotons, :geant4, :offload]
 nthreads == 0 && Threads.nthreads() > 1 && push!(modes, :threads)
