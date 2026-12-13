@@ -30,6 +30,14 @@ attr(a) = CU.attribute(dev, a)
 nsm = attr(CU.DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT)
 @printf "\n%s, compute capability %s, %d SMs, %d registers and %d threads per SM, stack limit %d bytes\n" CU.name(dev) CU.capability(dev) nsm attr(CU.DEVICE_ATTRIBUTE_MAX_REGISTERS_PER_MULTIPROCESSOR) attr(CU.DEVICE_ATTRIBUTE_MAX_THREADS_PER_MULTIPROCESSOR) CU.limit(CU.LIMIT_STACK_SIZE)
 
+if !@isdefined(evt)                                       # the example simulates an event only to draw it
+    setall!(app; mode = :offload, recordPaths = true)
+    while all(d -> isempty(d.eventPhotons), app.simdata)
+        beamOn(app, 1)
+    end
+    setall!(app; recordPaths = false)
+    evt = app.simdata[findlast(d -> !isempty(d.eventPhotons), app.simdata)]
+end
 photons = [PhotonState{T}(p) for p in evt.eventPhotons]
 nbatch = parse(Int, get(ENV, "RICH_KERNEL_PHOTONS", "200000"))
 photons = repeat(photons, cld(nbatch, length(photons)))[1:nbatch]
