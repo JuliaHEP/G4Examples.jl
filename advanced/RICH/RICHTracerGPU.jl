@@ -24,7 +24,7 @@ using ..RICHOptics: RICHOptics, OpticalTracer, PhotonState, trace
 import ..RICHOptics: uniform
 const P3 = RICHOptics.P3
 
-export Philox, GPUHit, offload, todevice
+export Philox, GPUHit, offload, todevice, lap!
 
 #---Counter-based random number generator (Philox2x32-10)--------------------------------------------
 # J. K. Salmon, M. A. Moraes, R. O. Dror and D. E. Shaw, "Parallel random numbers: as easy as 1, 2, 3",
@@ -84,7 +84,22 @@ todevice(backend, tracer::OpticalTracer) = adapt(backend, tracer)
 todevice(::CPU, tracer::OpticalTracer) = tracer
 
 """
-    offload(backend, tracer, photons::Vector{PhotonState{T}}; seed=rand(UInt32), workgroupsize=256, maxlaunch=200_000)
+    lap!(times, key, backend, t) -> now
+
+Add the time since `t` (from `time_ns()`) to `times[key]` (in seconds) and return the current time.
+If `backend` is a GPU backend, wait first for the GPU to finish its work, so that the time includes
+it. Does nothing (and returns `t`) if `times` is `nothing`.
+"""
+lap!(::Nothing, key, backend, t) = t
+function lap!(times::AbstractDict, key, backend, t)
+    isnothing(backend) || KernelAbstractions.synchronize(backend)
+    now = time_ns()
+    times[key] = get(times, key, 0.0) + (now - t) / 1e9
+    return now
+end
+
+"""
+    offload(backend, tracer, photons::Vector{PhotonState{T}}; seed=rand(UInt32), workgroupsize=256, maxlaunch=200_000, times=nothing)
 
 Copy the photons to the device of the `backend`, propagate them with one thread per photon, and
 return a vector of `GPUHit{T}` on the host, in the same order as the photons. The `tracer` must be
@@ -94,20 +109,28 @@ Large batches are propagated in several kernel launches of at most `maxlaunch` p
 operating system can abort (or hang) a long-running kernel on a GPU that also drives a display
 (macOS error "Impacting Interactivity"). The random numbers of a photon do not depend on how the
 batch is split.
+
+If `times` is a dictionary, the time of each step is added to it (see `lap!`): `:copyin` (allocation
+of the arrays on the device and copy of the photons), `:kernel` and `:copyout` (copy of the results).
 """
 function offload(backend, tracer::OpticalTracer{T}, photons::Vector{PhotonState{T}}; seed=rand(UInt32), workgroupsize=256,
-                 maxlaunch=200_000) where T
+                 maxlaunch=200_000, times=nothing) where T
     n = length(photons)
     n == 0 && return GPUHit{T}[]
+    t = time_ns()
     dphotons = KernelAbstractions.allocate(backend, PhotonState{T}, n)
     dhits = KernelAbstractions.allocate(backend, GPUHit{T}, n)
     copyto!(dphotons, photons)
+    t = lap!(times, :copyin, backend, t)
     kernel! = propagate_kernel!(backend, workgroupsize)
     for offset in 0:maxlaunch:n-1
         kernel!(dhits, dphotons, tracer, seed % UInt32, offset; ndrange=min(maxlaunch, n - offset))
         KernelAbstractions.synchronize(backend)
     end
-    return Array(dhits)
+    t = lap!(times, :kernel, backend, t)
+    hits = Array(dhits)
+    lap!(times, :copyout, backend, t)
+    return hits
 end
 
 function offload(::CPU, tracer::OpticalTracer{T}, photons::Vector{PhotonState{T}}; seed=rand(UInt32), kwargs...) where T
