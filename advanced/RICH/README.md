@@ -348,6 +348,17 @@ its loading time on a server:
 RICH_DRAW=0 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
 ```
 
+In the GPU mode, the photons of `RICH_BATCH` events (100 by default) are offloaded together. A GPU
+runs faster per photon with larger batches, up to the number of photons it can propagate at once.
+
+`RICHKernelInfo.jl` (NVIDIA GPUs only) reports the registers, the local memory and the occupancy of
+the GPU kernel, the kernel time per photon for several workgroup and batch sizes, and the stack frame
+of each function of the kernel. It does not need Nsight Compute:
+
+```sh
+julia --project=. advanced/RICH/RICHKernelInfo.jl
+```
+
 ## Simplifications
 
 - One particle per event, and no magnetic field.

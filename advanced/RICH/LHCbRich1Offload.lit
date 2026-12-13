@@ -288,7 +288,8 @@ nthreads = parse(Int, get(ENV, "RICH_G4_THREADS", "0"))
 #
 # A GPU needs many photons at once to be efficient: launching a kernel and copying the data costs
 # some tens of microseconds, and an event has only a few hundred photons. In the GPU mode the photons
-# of `batchSize` events are therefore collected in `pending` and offloaded together.
+# of `batchSize` events are therefore collected in `pending` and offloaded together (100 by default,
+# or the environment variable `RICH_BATCH`).
 #
 # For the event display, `recordPaths` makes the application record the points of the primary track
 # and keep the optical photons of the event.
@@ -458,7 +459,7 @@ setall!(app; kwargs...) = foreach(d -> foreach(((k, v),) -> setproperty!(d, k, v
 
 # ## Create the Application
 app = G4JLApplication(; detector = Rich1Detector(worldPV),
-                        simdata = RICHSimData(backend = gpu),
+                        simdata = RICHSimData(backend = gpu, batchSize = parse(Int, get(ENV, "RICH_BATCH", "100"))),
                         generator = RICHGunGenerator(),
                         nthreads = nthreads,
                         physics_type = Rich1Physics,

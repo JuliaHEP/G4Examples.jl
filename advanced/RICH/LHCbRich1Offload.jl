@@ -316,7 +316,7 @@ end
 setall!(app; kwargs...) = foreach(d -> foreach(((k, v),) -> setproperty!(d, k, v), pairs(kwargs)), app.simdata)
 
 app = G4JLApplication(; detector = Rich1Detector(worldPV),
-                        simdata = RICHSimData(backend = gpu),
+                        simdata = RICHSimData(backend = gpu, batchSize = parse(Int, get(ENV, "RICH_BATCH", "100"))),
                         generator = RICHGunGenerator(),
                         nthreads = nthreads,
                         physics_type = Rich1Physics,
