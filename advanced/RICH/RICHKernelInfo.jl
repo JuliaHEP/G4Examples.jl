@@ -7,7 +7,9 @@
 #     thread, local memory per thread (stack and register spills, which live in slow device memory),
 #     theoretical occupancy, and kernel time per photon;
 #  2. prints the kernel time per photon for several batch sizes (number of photons per launch);
-#  3. saves the PTX code of the kernel (all its functions) and assembles it again with `ptxas --verbose`,
+#  3. compiles the kernel with several limits of registers per thread (`maxregs`) and prints the same
+#     quantities: more registers mean fewer spills to local memory, but fewer threads per SM;
+#  4. saves the PTX code of the kernel (all its functions) and assembles it again with `ptxas --verbose`,
 #     which reports the stack frame and the register spills of each function.
 #
 # KernelAbstractions does not expose the compiled CUDA kernel, so a method of `cufunction`, more specific
@@ -22,8 +24,9 @@ gpu isa CUDABackend || error("this script needs an NVIDIA GPU")
 
 const CU = parentmodule(CUDA.cufunction)               # CUDACore (CUDA itself in older versions)
 const recorded = Ref{Any}(nothing)
+const extraoptions = Ref{NamedTuple}((;))                # compiler options added to KernelAbstractions'
 function CU.cufunction(f::typeof(RICHGPU.gpu_propagate_kernel!), tt::Type=Tuple{}; kwargs...)
-    kernel = invoke(CU.cufunction, Tuple{Any,Any}, f, tt; kwargs...)
+    kernel = invoke(CU.cufunction, Tuple{Any,Any}, f, tt; kwargs..., extraoptions[]...)
     recorded[] = (kernel, values(kwargs))
     return kernel
 end
@@ -89,7 +92,20 @@ if haskey(kernels, 256)
     end
 end
 
-#---3. Stack frames of the functions of the kernel---------------------------------------------------
+#---3. Register limits--------------------------------------------------------------------------------
+@printf "\nkernel time for %d photons vs limit of registers per thread (workgroup 256)\n" nbatch
+@printf "%8s %9s %10s %9s %9s %11s\n" "maxregs" "registers" "local [B]" "blocks/SM" "occupancy" "per photon"
+for maxregs in (64, 80, 96, 128, 168, 255)
+    extraoptions[] = (; maxregs)
+    recorded[] = nothing
+    offload(gpu, data.gputracer, photons[1:256]; workgroupsize=256)        # compiles the kernel
+    isnothing(recorded[]) && break
+    kernel, _ = recorded[]
+    @printf "%8d %9d %10d %9d %8.1f%% %8.2f µs\n" maxregs CU.registers(kernel) CU.memory(kernel)[:local] CU.active_blocks(kernel.fun, 256) 100CU.occupancy(kernel.fun, 256) 1e6kerneltime(nbatch)
+end
+extraoptions[] = (;)
+
+#---4. Stack frames of the functions of the kernel---------------------------------------------------
 # The PTX module of the kernel (with all its functions, `dump_module=true`) is assembled again with
 # `ptxas --verbose`, which reports for each function its stack frame and register spills:
 #   ptxas info    : Function properties for julia__trace_10_27031

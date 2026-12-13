@@ -352,8 +352,8 @@ In the GPU mode, the photons of `RICH_BATCH` events (100 by default) are offload
 runs faster per photon with larger batches, up to the number of photons it can propagate at once.
 
 `RICHKernelInfo.jl` (NVIDIA GPUs only) reports the registers, the local memory and the occupancy of
-the GPU kernel, the kernel time per photon for several workgroup and batch sizes, and the stack frame
-of each function of the kernel. It does not need Nsight Compute:
+the GPU kernel, the kernel time per photon for several workgroup sizes, batch sizes and limits of
+registers per thread, and the stack and the register spills of the functions of the kernel. It does not need Nsight Compute:
 
 ```sh
 julia --project=. advanced/RICH/RICHKernelInfo.jl
