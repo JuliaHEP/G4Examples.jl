@@ -251,8 +251,13 @@ using .RICHGPU
 # skipped. GPUs use single precision: Apple GPUs do not support Float64, and most NVIDIA GPUs are much
 # slower in double precision. On the data-centre GPUs (e.g. A100 or H100) you can run in double
 # precision with the environment variable `RICH_GPU_PRECISION=Float64`.
+#
+# On NVIDIA GPUs, `RICH_INLINE=1` compiles the kernel with all its functions inlined
+# (`always_inline=true`), including the navigation functions of Geom4hep. On a Tesla T4 the kernel is
+# then about 20% faster, but its compilation takes about 1.5 minutes instead of a few seconds.
+inline = get(ENV, "RICH_INLINE", "0") == "1"
 gpu = if @isdefined(CUDA) && CUDA.functional()
-    CUDABackend()
+    CUDABackend(always_inline = inline)
 elseif @isdefined(Metal) && Metal.functional()
     MetalBackend()
 else

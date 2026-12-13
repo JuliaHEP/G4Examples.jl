@@ -14,7 +14,9 @@
 #     same quantities with the compilation time;
 #  5. saves the PTX code of the kernel (all its functions) and assembles it again with `ptxas --verbose`,
 #     which reports the register spills of each function and, with `--compile-only` (where the stacks of
-#     the functions are not added to the kernel's), the stack frame of each function.
+#     the functions are not added to the kernel's), the stack frame of each function;
+#  6. saves the LLVM code of the kernel and lists the stack variables (`alloca`) of its main functions,
+#     with their LLVM types and sizes: the structs that the compiler could not keep in registers.
 #
 # KernelAbstractions does not expose the compiled CUDA kernel, so a method of `cufunction`, more specific
 # than CUDA.jl's, records it. This relies on KernelAbstractions compiling through `cufunction`, which is
@@ -213,3 +215,75 @@ if isfile(ptxfile) && filesize(ptxfile) > 0
 else
     @warn "no PTX code captured"
 end
+
+#---6. Stack variables of the functions, from the LLVM code-------------------------------------------
+# The LLVM code (optimized, as given to the back-end) of the kernel and all its functions is saved;
+# the variables that remain on the stack are its `alloca` instructions, e.g.
+#   %"new::NavState" = alloca [172 x i8], align 4
+# The sizes ignore the padding inside structs. ptxas adds the spills to these.
+
+# size in bytes of an LLVM type, without padding (0 if unknown)
+function llvmsize(t::AbstractString)
+    t = strip(t)
+    t in ("float", "i32") && return 4
+    t in ("double", "i64", "ptr") && return 8
+    t == "half" && return 2
+    endswith(t, "*") && return 8
+    startswith(t, "ptr addrspace") && return 8
+    (m = match(r"^i(\d+)$", t)) !== nothing && return cld(parse(Int, m[1]), 8)
+    (m = match(r"^[\[<](\d+) x (.+)[\]>]$", t)) !== nothing && return parse(Int, m[1]) * llvmsize(m[2])
+    if (m = match(r"^<?\{(.*)\}>?$", t)) !== nothing        # struct: split at the top-level commas
+        total, depth, start = 0, 0, 1
+        body = m[1]
+        for (k, c) in pairs(body)
+            c in "[{<(" && (depth += 1)
+            c in "]}>)" && (depth -= 1)
+            if c == ',' && depth == 0
+                total += llvmsize(body[start:prevind(body, k)]); start = nextind(body, k)
+            end
+        end
+        return total + llvmsize(body[start:end])
+    end
+    return 0
+end
+
+function stackvariables(llfile)
+    vars = Dict{String,Vector{Tuple{String,String,Int}}}()   # function => (variable, type, bytes)
+    fname = ""
+    for line in eachline(llfile)
+        if (m = match(r"^define\b.*?@(\"[^\"]+\"|[\w.$]+)\(", line)) !== nothing
+            fname = strip(m[1], '"')
+        elseif startswith(line, "}")
+            fname = ""
+        elseif !isempty(fname) && (m = match(r"^\s*(%\S+) = alloca (.+?)(?:, align \d+)?(?:, addrspace\(\d+\))?(?:, !.*)?$", line)) !== nothing
+            push!(get!(vars, fname, Tuple{String,String,Int}[]), (m[1], m[2], llvmsize(m[2])))
+        end
+    end
+    return vars
+end
+
+llfile = joinpath(pwd(), "RICHKernel_$T.ll")
+try
+    open(io -> CUDA.@device_code_llvm(io=io, dump_module=true, debuginfo=:none,
+                                      offload(gpu, data.gputracer, photons[1:192]; workgroupsize=192)), llfile, "w")
+catch err
+    @warn "could not save the LLVM code" exception=err
+end
+if isfile(llfile) && filesize(llfile) > 0
+    vars = stackvariables(llfile)
+    totals = sort!([(f, sum(v -> v[3], vs; init=0)) for (f, vs) in vars]; by = x -> -x[2])
+    @printf "\nLLVM code saved in %s (workgroup 192): stack variables of %d functions\n" llfile length(vars)
+    @printf "%10s %10s  %s\n" "bytes" "variables" "function"
+    for (f, total) in totals
+        @printf "%10d %10d  %s\n" total length(vars[f]) short(f)
+    end
+    for (f, total) in totals[1:min(end, 6)]
+        @printf "\n%s: %d bytes in %d variables\n" short(f) total length(vars[f])
+        for (v, t, bytes) in sort(vars[f]; by = x -> -x[3])
+            @printf "%8d  %-40s %s\n" bytes first(v, 40) first(t, 80)
+        end
+    end
+else
+    @warn "no LLVM code captured"
+end
+

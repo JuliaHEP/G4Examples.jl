@@ -157,8 +157,9 @@ include(joinpath(@__DIR__, "RICHTracer.jl"))
 include(joinpath(@__DIR__, "RICHTracerGPU.jl"))
 using .RICHGPU
 
+inline = get(ENV, "RICH_INLINE", "0") == "1"
 gpu = if @isdefined(CUDA) && CUDA.functional()
-    CUDABackend()
+    CUDABackend(always_inline = inline)
 elseif @isdefined(Metal) && Metal.functional()
     MetalBackend()
 else

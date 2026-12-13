@@ -351,10 +351,15 @@ RICH_DRAW=0 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
 In the GPU mode, the photons of `RICH_BATCH` events (100 by default) are offloaded together. A GPU
 runs faster per photon with larger batches, up to the number of photons it can propagate at once.
 
+On NVIDIA GPUs, `RICH_INLINE=1` compiles the kernel with all its functions inlined
+(`always_inline=true`). On a Tesla T4 the kernel is then about 20% faster (1.56 µs instead of 1.98 µs
+per photon), but its compilation takes about 1.5 minutes.
+
 `RICHKernelInfo.jl` (NVIDIA GPUs only) reports the registers, the local memory and the occupancy of
 the GPU kernel, the kernel time per photon for several workgroup sizes, batch sizes and limits of
 registers per thread, with all the functions inlined or compiled separately (`always_inline=true`,
-`rdc=true`), and the stack frame and the register spills of each function of the kernel. It does not need Nsight Compute:
+`rdc=true`), the stack frame and the register spills of each function of the kernel, and the variables
+that its main functions keep on the stack (from the LLVM code). It does not need Nsight Compute:
 
 ```sh
 julia --project=. advanced/RICH/RICHKernelInfo.jl
