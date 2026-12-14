@@ -114,7 +114,7 @@ When the same Geant4-generated photons are tracked by Geant4 and propagated with
 expected numbers of hits agree within 0.1% (50 879 and 50 866 for 1500 events, with the
 detection probability of each photon in the tracer estimated from 20 propagations). The two modes
 give the same photon yields and the same single-photon resolutions (1.01 mrad for the aerogel and
-1.96 mrad for the gas, within 0.01 mrad). The offloaded run takes 0.7 s instead of 1.3 s for 1000
+1.96 mrad for the gas, within 0.01 mrad). The offloaded run takes 0.7 s instead of 1.4 s for 1000
 events, of which 0.4 s is spent in the tracer.
 
 The interface between Geant4 and the external code is just the `Vector{OpticalPhoton}`. To use
@@ -146,11 +146,11 @@ resolutions, and measures the time per photon as a function of the batch size. O
 
 | Photons per batch | 10² | 10³ | 10⁴ | 10⁵ | 10⁶ |
 |---|---|---|---|---|---|
-| CPU propagator (1 thread) | 1412 ns | 1087 ns | 1112 ns | 1095 ns | 1113 ns |
-| CPU propagator (8 threads) | 1268 ns | 369 ns | 249 ns | 218 ns | 208 ns |
-| GPU kernel, `MetalBackend()` | 35045 ns | 2028 ns | 414 ns | 280 ns | 273 ns |
+| CPU propagator (1 thread) | 1212 ns | 989 ns | 971 ns | 948 ns | 927 ns |
+| CPU propagator (8 threads) | 1273 ns | 323 ns | 203 ns | 179 ns | 179 ns |
+| GPU kernel, `MetalBackend()` | 12176 ns | 1469 ns | 405 ns | 237 ns | 233 ns |
 
-The general navigation of Geom4hep is about 3.5 times slower than the hand-written intersections of
+The general navigation of Geom4hep is about 3 times slower than the hand-written intersections of
 the first version of the tracer (about 300 ns per photon on one thread and 60 ns on the GPU). A
 photon from the gas takes about 600 ns on one thread, one from the aerogel about 1400 ns: it
 scatters and crosses the faces of the tile several times, and each time it leaves the tile it has to
@@ -236,54 +236,50 @@ and with the propagator alike. With 2000 events (about 850 000 photons per mode,
 precision of 0.4%), the detected fractions of the four modes agree within 0.05% (absolute), and
 with 8 Geant4 threads and 10 000 events (4.3 million photons per mode) within 0.04%. The deficit of
 about 1% (relative) of the propagator reported before, measured with 500 events, was within the
-statistical precision of those runs, and is not seen with more events. The timings below were
-measured with 500 events. On an Apple M2 with 8 threads:
+statistical precision of those runs, and is not seen with more events. On an Apple M2 with 8
+Julia threads and 2000 events (three runs):
 
 | Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
 |---|---|---|---|---|
-| Geant4 tracking | 3.0 s | 11.8 µs | 1 | 1 |
-| Propagator, 1 thread | 1.9–2.2 s | 7.3–8.2 µs | 1.3–1.6 | 1.4–1.6 |
-| Propagator, 8 threads | 0.7–0.8 s | 2.0–2.3 µs | 3.3–4.1 | 5.2–5.7 |
-| Propagator, Apple M2 GPU (Float32) | 0.6 s | 1.5 µs | 4.4 | 8.0 |
+| Geant4 tracking | 10.4–10.7 s | 11.2–11.5 µs | 1 | 1 |
+| Propagator, 1 thread | 6.7–7.3 s | 7.1–7.4 µs | 1.5–1.6 | 1.6 |
+| Propagator, 8 threads | 2.6 s | 2.0–2.1 µs | 3.9–4.1 | 5.4–5.7 |
+| Propagator, Apple M2 GPU (Float32) | 1.9–2.1 s | 1.3–1.4 µs | 5.1–5.4 | 8.1–8.8 |
 
-The time of the GPU includes the conversion of the photons and the copies to and from the GPU. The
-speedup of the run is limited by the rest of the Geant4 simulation.
+The time of the GPU includes the conversion of the photons and the copies to and from the GPU (the
+kernel alone takes 1.2–1.4 µs per photon). Geant4 without the optical photons takes 0.8–0.9 s, so
+the speedup of the run is limited by the rest of the Geant4 simulation. A photon takes much longer
+than in the simple RICH geometry (about 1 µs). Most photons are emitted in `lvRich1SubMaster`, a
+boolean solid with 36 daughters, and most of the time of a step is spent computing the distance to
+its boundary with the general boolean algorithm of Geom4hep.
 
-On a dedicated Linux server with an NVIDIA Tesla T4, with 500 events (about 210 000 photons, 5
-batches on the GPU), and 1, 8 or 16 Julia threads. Ranges over 11 runs (2 to 4 runs per
-configuration). The speedup of the photons is computed with respect to 33 µs per photon, the time
-of Geant4 in the runs with 1 and 8 Julia threads:
+On a dedicated Linux server with an NVIDIA Tesla T4, with 2000 events (about 850 000 photons, 20
+batches on the GPU), and 1, 8 or 16 Julia threads, with and without `RICH_INLINE=1` (one run per
+configuration, seven runs):
 
-| Mode | Time of the run | Time per photon | Speedup of the photons |
-|---|---|---|---|
-| Geant4 tracking | 7.6–8.6 s | 32.4–35.6 µs | 1 |
-| Propagator, 1 thread | 3.8–4.3 s | 14.9–16.2 µs | 2.0–2.2 |
-| Propagator, 8 threads | 1.4–1.6 s | 3.3 µs | 10 |
-| Propagator, 16 threads | 1.3 s | 2.1–2.2 µs | 15 |
-| Tesla T4 GPU (Float32), 1 Julia thread | 1.2 s | 2.5–2.6 µs | 13 |
-| Tesla T4 GPU (Float32), 8 or 16 Julia threads | 1.3–1.8 s | 2.8–4.8 µs | 7–12 |
-| Tesla T4 GPU (Float64), 1 Julia thread | 1.6–1.8 s | 4.3–4.9 µs | 7–8 |
-| Tesla T4 GPU (Float64), 8 or 16 Julia threads | 1.7–1.8 s | 4.8–5.2 µs | 6–7 |
+| Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
+|---|---|---|---|---|
+| Geant4 tracking | 29.7–32.0 s | 32.9–35.2 µs | 1 | 1 |
+| Propagator, 1 thread | 11.2–11.6 s | 10.2–11.2 µs | 2.6–2.8 | 3.0–3.4 |
+| Propagator, 8 threads | 4.4–4.5 s | 2.9–3.0 µs | 7.0 | 11.6–12.0 |
+| Propagator, 16 threads | 3.5 s | 1.8 µs | 8.6 | 18.6 |
+| Tesla T4 GPU (Float32) | 3.5–3.7 s | 1.9–2.2 µs | 8.2–8.6 | 15.9–17.9 |
+| Tesla T4 GPU (Float32), `RICH_INLINE=1` | 3.2–3.6 s | 1.5–1.8 µs | 8.5–9.9 | 18.8–23.5 |
+| Tesla T4 GPU (Float64) | 5.0 s | 3.1 µs | 6.2 | 11.1 |
+| Tesla T4 GPU (Float64), `RICH_INLINE=1` | 3.9 s | 2.1 µs | 8.2 | 16.9 |
 
-Geant4 without the optical photons takes 0.7–0.9 s. In the runs with 16 Julia threads, Geant4
-itself was slower (42–46 µs per photon), although it runs on one thread.
+Geant4 without the optical photons takes 1.9–2.5 s.
 
-- In Float32, with one Julia thread, the T4 is about 6 times faster than one CPU thread and faster
-  than eight threads, but a bit slower than sixteen threads.
-- With 8 or 16 Julia threads, the times of the GPU vary much more from run to run (2.8–4.8 µs per
-  photon). The kernel is the same, so the difference is probably on the host side: the conversion
-  of the photons, the copies, and the garbage collector.
-- Float64 is only about 1.8 times slower than Float32, although the T4 computes 32 times slower in
+- In Float32, the T4 is about 6 times faster than one CPU thread and faster than eight threads.
+  With `RICH_INLINE=1` it is as fast as sixteen threads.
+- The kernel takes 1.7 µs per photon, or 1.1–1.5 µs with `RICH_INLINE=1`. The times vary by up
+  to 30% from run to run, independently of the number of Julia threads.
+- Float64 is only 1.2–1.7 times slower than Float32, although the T4 computes 32 times slower in
   double precision. The kernel is limited by the many registers and the large stack per thread of
   the Geom4hep navigation, which limit the occupancy of the GPU, not by the arithmetic.
 - The results on the GPU depend strongly on the GPU model. On the shared T4 of an interactive
   lxplus node, the same kernel was up to 3 times slower in some runs, so timings should be made on
   a dedicated GPU.
-
-Geant4 without the optical photons takes 0.3 s. A photon takes much longer than in the simple RICH
-geometry (about 0.6 µs). Most photons are emitted in `lvRich1SubMaster`, a boolean solid with 36
-daughters, and most of the time of a step is spent computing the distance to its boundary with the
-general boolean algorithm of Geom4hep.
 
 ```sh
 julia --project=. -t auto advanced/RICH/LHCbRich1Offload.jl
@@ -299,29 +295,32 @@ runs):
 
 | Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
 |---|---|---|---|---|
-| Geant4 tracking | 2.4–2.6 s | 2.4–2.7 µs | 1 | 1 |
-| Propagator, in the worker threads | 1.6–1.7 s | 1.5–1.6 µs | 1.4–1.6 | 1.6–1.8 |
-| Propagator, Apple M2 GPU (Float32) | 2.2–3.0 s | 2.2–3.2 µs | 0.8–1.1 | 0.8–1.1 |
+| Geant4 tracking | 2.2–2.4 s | 2.2–2.4 µs | 1 | 1 |
+| Propagator, in the worker threads | 1.5–1.6 s | 1.4–1.5 µs | 1.3–1.5 | 1.5–1.7 |
+| Propagator, Apple M2 GPU (Float32) | 1.6–1.8 s | 1.5–1.7 µs | 1.2–1.4 | 1.3–1.5 |
 
-Geant4 tracks the photons about 5 times faster with 8 threads than with one (2.5 instead of 12 µs
-per photon), and the propagator in the worker threads keeps an advantage of 1.6–1.8. The GPU no longer
-helps on the M2, probably because the eight workers send their batches at the same time, and the
-CPU cores that prepare the batches are also the ones running Geant4 (this has not been measured).
+Geant4 without the optical photons takes 0.3 s. Geant4 tracks the photons about 5 times faster
+with 8 threads than with one (2.3 instead of 11.4 µs per photon), and the propagator in the worker
+threads keeps an advantage of 1.5–1.7. The GPU helps less than the worker threads. The eight
+workers send their batches at about the same time, and the kernel times measured by the workers add
+up to 10–11 µs per photon, about eight times the time of a kernel alone: the GPU seems to run the
+kernels of the workers one after the other.
 
 On the Linux server with the Tesla T4, with 8 Geant4 threads, 8 Julia threads and 10 000 events
-(about 4.3 million photons per mode, one run):
+(about 4.3 million photons per mode, one run without and one with `RICH_INLINE=1`):
 
 | Mode | Time of the run | Time per photon | Speedup of the run | Speedup of the photons |
 |---|---|---|---|---|
-| Geant4 tracking | 23.5 s | 5.1 µs | 1 | 1 |
-| Propagator, in the worker threads | 11.0 s | 2.2 µs | 2.1 | 2.4 |
-| Propagator, Tesla T4 GPU (Float32) | 13.4 s | 2.8 µs | 1.8 | 1.8 |
+| Geant4 tracking | 22.1–24.5 s | 4.8–5.4 µs | 1 | 1 |
+| Propagator, in the worker threads | 8.1 s | 1.5 µs | 2.7–3.0 | 3.2–3.5 |
+| Propagator, Tesla T4 GPU (Float32) | 7.5 s | 1.4 µs | 3.0 | 3.5 |
+| Propagator, Tesla T4 GPU (Float32), `RICH_INLINE=1` | 5.3 s | 0.9 µs | 4.6 | 6.2 |
 
-Geant4 without the optical photons takes 1.65 s. Geant4 tracks the photons about 7 times faster
-with 8 threads than with one (34 µs per photon in a single-threaded run with 2000 events). Here the
-GPU still helps, but less than propagating the photons in the worker threads. In the same
-single-threaded run, the propagator took 15.1 µs per photon on one thread, 3.5 µs on 8 Julia
-threads and 4.5 µs on the GPU.
+Geant4 without the optical photons takes 1.6 s. Geant4 tracks the photons about 7 times faster
+with 8 threads than with one (about 5 µs per photon instead of 34 µs). Here the GPU helps more than
+propagating the photons in the worker threads, especially with `RICH_INLINE=1`. As on the M2, the
+kernel times measured by the workers add up to five or six times the time of a kernel alone
+(6.6–10.5 µs per photon).
 
 With several Geant4 threads, the GPU kernel must be compiled before the runs, on the main thread.
 CUDA compiles a kernel by running NVIDIA's `ptxas` program, and waiting for a program needs the
@@ -352,8 +351,8 @@ In the GPU mode, the photons of `RICH_BATCH` events (100 by default) are offload
 runs faster per photon with larger batches, up to the number of photons it can propagate at once.
 
 On NVIDIA GPUs, `RICH_INLINE=1` compiles the kernel with all its functions inlined
-(`always_inline=true`). On a Tesla T4 the kernel is then about 20% faster (1.56 µs instead of 1.98 µs
-per photon), but its compilation takes about 1.5 minutes.
+(`always_inline=true`). On a Tesla T4 the kernel is then about 25% faster (1.1–1.5 µs instead of
+1.7–2.1 µs per photon, in runs of 2000 events), but its compilation takes about 1.5 minutes.
 
 `RICHKernelInfo.jl` (NVIDIA GPUs only) reports the registers, the local memory and the occupancy of
 the GPU kernel, the kernel time per photon for several workgroup sizes, batch sizes and limits of
@@ -364,6 +363,10 @@ that its main functions keep on the stack (from the LLVM code). It does not need
 ```sh
 julia --project=. advanced/RICH/RICHKernelInfo.jl
 ```
+
+The kernel time per photon that it reports is measured with the photons of one event, repeated.
+This sample is not representative: it can rank the variants differently from full runs, so
+compare the variants with full runs of `LHCbRich1Offload.jl`.
 
 ## Simplifications
 
