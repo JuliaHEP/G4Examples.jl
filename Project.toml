@@ -27,9 +27,6 @@ Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Rotations = "6038ab10-8711-5258-84ad-4b1120ba62dc"
 
-[sources]
-Geom4hep = {rev = "gpu-stack", url = "https://github.com/JuliaHEP/Geom4hep.jl"}
-
 [compat]
 Adapt = "4"
 CUDA = "5, 6"
@@ -37,7 +34,7 @@ Downloads = "1"
 FHist = "0.11"
 Geant4 = "0.3.2"
 Geant4_jll = "11.2"
-Geom4hep = "0.3.1"
+Geom4hep = "0.3.2"
 KernelAbstractions = "0.9, 0.10"
 Libdl = "1"
 Literate = "2.20"
