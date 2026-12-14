@@ -318,9 +318,13 @@ On the Linux server with the Tesla T4, with 8 Geant4 threads, 8 Julia threads an
 
 Geant4 without the optical photons takes 1.6 s. Geant4 tracks the photons about 7 times faster
 with 8 threads than with one (about 5 µs per photon instead of 34 µs). Here the GPU helps more than
-propagating the photons in the worker threads, especially with `RICH_INLINE=1`. As on the M2, the
-kernel times measured by the workers add up to five or six times the time of a kernel alone
-(6.6–10.5 µs per photon).
+propagating the photons in the worker threads, especially with `RICH_INLINE=1`. Unlike on the M2,
+the kernels of the workers partly run at the same time: with `RICH_INLINE=1` the photons cost
+0.87 µs per photon of wall-clock time, less than a kernel alone (1.1–1.5 µs per photon in the runs
+with one Geant4 thread). A batch of about 43 000 photons fills the GPU only about twice, and
+CUDA.jl gives each Julia task its own stream, so kernels of different workers can share the GPU.
+The kernel times measured by the workers (6.6–10.5 µs per photon) are summed over the eight
+workers and include the time each batch waits for the GPU.
 
 With several Geant4 threads, the GPU kernel must be compiled before the runs, on the main thread.
 CUDA compiles a kernel by running NVIDIA's `ptxas` program, and waiting for a program needs the
