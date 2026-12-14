@@ -2,7 +2,10 @@ using Geant4
 using Geant4.SystemOfUnits
 using Geant4.PhysicalConstants
 using GeometryBasics, Printf, Downloads
-using GLMakie
+drawing = get(ENV, "RICH_DRAW", "1") != "0"
+if drawing
+    using GLMakie
+end
 using KernelAbstractions
 if Sys.isapple()
     using Metal
@@ -78,6 +81,7 @@ quantumEfficiency(energy) = interpolate(qeTable, h_Planck * c_light / energy)
 
 property(material, name) = Dict(optics["_dd_Materials_RichMaterials_" * material])[name]
 mirror(name) = mirrors["_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1" * name]
+if drawing
 energies = range(1.5eV, 7.5eV, length=200)
 fig = Figure(size=(1000, 400))
 ax1 = Axis(fig[1,1], title="C₄F₁₀ refractive index", xlabel="Photon energy [eV]", ylabel="n - 1")
@@ -89,6 +93,7 @@ axislegend(ax2, position=:lb)
 ax3 = Axis(fig[1,3], title="Quantum efficiency", xlabel="Photon energy [eV]", ylabel="QE")
 lines!(ax3, energies/eV, quantumEfficiency.(energies))
 display(fig)
+end
 
 parser = G4GDMLParser()
 try
@@ -152,8 +157,9 @@ include(joinpath(@__DIR__, "RICHTracer.jl"))
 include(joinpath(@__DIR__, "RICHTracerGPU.jl"))
 using .RICHGPU
 
+inline = get(ENV, "RICH_INLINE", "0") == "1"
 gpu = if @isdefined(CUDA) && CUDA.functional()
-    CUDABackend()
+    CUDABackend(always_inline = inline)
 elseif @isdefined(Metal) && Metal.functional()
     MetalBackend()
 else
@@ -184,13 +190,14 @@ mutable struct RICHSimData <: G4JLSimulationData
     nGenerated::Int                                ## optical photons generated in the run
     nDetected::Int                                 ## optical photons detected in the run
     offloadTime::Float64                           ## time spent in the propagator
+    gpuTimes::Dict{Symbol, Float64}                ## time of each step of the GPU offload
     recordPaths::Bool                              ## record the event for the display
     primaryPath::Vector{Point3{Float64}}           ## points of the primary track
     eventPhotons::Vector{OpticalPhoton}            ## optical photons of the last event
     RICHSimData(; backend=nothing, batchSize=100) =
         new(:geant4, nothing, nothing, backend, batchSize, CxxPtr{G4ParticleDefinition}(C_NULL),
             CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.,
-            false, Point3{Float64}[], OpticalPhoton[])
+            Dict{Symbol, Float64}(), false, Point3{Float64}[], OpticalPhoton[])
 end
 function Base.merge!(x::RICHSimData, y::RICHSimData)
     x.nEvents += y.nEvents
@@ -198,6 +205,7 @@ function Base.merge!(x::RICHSimData, y::RICHSimData)
     x.nGenerated += y.nGenerated
     x.nDetected += y.nDetected
     x.offloadTime += y.offloadTime
+    mergewith!(+, x.gpuTimes, y.gpuTimes)
     return x
 end
 
@@ -207,6 +215,7 @@ function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRichPMTPhCathode", false)
     data.nEvents, data.nBatches, data.nGenerated, data.nDetected, data.offloadTime = 0, 0, 0, 0, 0.
     empty!(data.pending)
+    empty!(data.gpuTimes)
     return
 end
 
@@ -258,13 +267,19 @@ function propagatePhotons(tracer::OpticalTracer, photons::Vector{OpticalPhoton};
     return count(i -> reached[i] && rand() < quantumEfficiency(photons[i].energy), eachindex(photons))
 end
 
-function propagatePhotons(backend, tracer::OpticalTracer{T}, photons::Vector{OpticalPhoton}) where T
-    hits = offload(backend, tracer, [PhotonState{T}(p) for p in photons])
-    return count(i -> hits[i].detected && rand() < quantumEfficiency(photons[i].energy), eachindex(photons))
+function propagatePhotons(backend, tracer::OpticalTracer{T}, photons::Vector{OpticalPhoton}, times) where T
+    t = time_ns()
+    states = [PhotonState{T}(p) for p in photons]
+    lap!(times, :convert, nothing, t)
+    hits = offload(backend, tracer, states; times)
+    t = time_ns()
+    n = count(i -> hits[i].detected && rand() < quantumEfficiency(photons[i].energy), eachindex(photons))
+    lap!(times, :qe, nothing, t)
+    return n
 end
 function flush!(data::RICHSimData)
     isempty(data.pending) && return
-    data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.backend, data.gputracer, data.pending)
+    data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.backend, data.gputracer, data.pending, data.gpuTimes)
     data.nBatches += 1
     empty!(data.pending)
     return
@@ -302,7 +317,7 @@ end
 setall!(app; kwargs...) = foreach(d -> foreach(((k, v),) -> setproperty!(d, k, v), pairs(kwargs)), app.simdata)
 
 app = G4JLApplication(; detector = Rich1Detector(worldPV),
-                        simdata = RICHSimData(backend = gpu),
+                        simdata = RICHSimData(backend = gpu, batchSize = parse(Int, get(ENV, "RICH_BATCH", "100"))),
                         generator = RICHGunGenerator(),
                         nthreads = nthreads,
                         physics_type = Rich1Physics,
@@ -355,6 +370,7 @@ function drawRich1!(s; kwargs...)
     cam3d!(s.scene; eyeposition=Vec3f(-5m, 0.5m, 1.6m), lookat=Vec3f(0, 0, 1.6m), upvector=Vec3f(0, 1, 0), center=false)
 end
 
+if drawing
 gd = app.generator.data
 saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = ["pi+"], 20GeV, 20GeV, 150mrad, 150mrad
@@ -384,6 +400,7 @@ for path in paths
 end
 scatter!(s, hits, markersize=6, color=:yellow)
 display(fig)
+end
 
 modes = [:nophotons, :geant4, :offload]
 nthreads == 0 && Threads.nthreads() > 1 && push!(modes, :threads)
@@ -394,7 +411,8 @@ for mode in modes
     setall!(app; mode)
     beamOn(app, 10)
     time = @elapsed beamOn(app, nevents)
-    results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime)
+    results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime,
+                     batches = data.nBatches, steps = copy(data.gpuTimes))
     mode == :gpu && @printf "GPU: %d photons in %d batches\n" data.nGenerated data.nBatches
 end
 
@@ -413,4 +431,17 @@ for mode in filter(!=(:nophotons), modes)
     r = results[mode]
     tphotons = r.time - rest
     @printf "%-8s %8.2f %12.2f %9.2f µs %7.1fx %7.1fx\n" mode r.time tphotons 1e6tphotons/r.generated g4.time/r.time g4PerPhoton/(tphotons/r.generated)
+end
+
+if :gpu in modes
+    r = results[:gpu]
+    @printf "GPU mode: %d photons in %d batches, times summed over %d thread(s)\n" r.generated r.batches max(nthreads, 1)
+    @printf "%-28s %9s %12s %8s\n" "step" "time [s]" "per photon" "share"
+    for (key, label) in (:convert => "conversion of the photons", :copyin => "copy to the GPU", :kernel => "kernel",
+                         :copyout => "copy from the GPU", :qe => "quantum efficiency")
+        t = get(r.steps, key, 0.0)
+        @printf "%-28s %9.2f %9.2f µs %7.1f%%\n" label t 1e6t/r.generated 100t/r.offload
+    end
+    @printf "%-28s %9.2f %9.2f µs\n" "total in the offload" r.offload 1e6r.offload/r.generated
+    @printf "%-28s %9.2f %9.2f µs\n" "photons (wall clock)" r.time - rest 1e6(r.time - rest)/r.generated
 end

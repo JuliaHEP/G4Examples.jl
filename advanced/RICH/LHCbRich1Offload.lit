@@ -44,14 +44,18 @@
 # of the detector. Run the script with several threads
 # (`julia -t auto`) to propagate the photons in parallel. For the GPU we load `KernelAbstractions`
 # and a GPU package: `Metal` on macOS and `CUDA` elsewhere. Both can be loaded on machines without a
-# GPU.
+# GPU. When the script is run with the environment variable `RICH_DRAW=0`, there are no plots and
+# no drawings, and Makie is not loaded.
 using Geant4
 using Geant4.SystemOfUnits
 using Geant4.PhysicalConstants
 using GeometryBasics, Printf, Downloads
 #md using CairoMakie
 #nb using CairoMakie
-#jl using GLMakie
+#jl drawing = get(ENV, "RICH_DRAW", "1") != "0"
+#jl if drawing
+#jl     using GLMakie
+#jl end
 using KernelAbstractions
 if Sys.isapple()
     using Metal
@@ -150,6 +154,7 @@ quantumEfficiency(energy) = interpolate(qeTable, h_Planck * c_light / energy)
 # refractive index come from the rounding of the values in the GDML file.
 property(material, name) = Dict(optics["_dd_Materials_RichMaterials_" * material])[name]
 mirror(name) = mirrors["_dd_Geometry_BeforeMagnetRegion_Rich1_lvRich1" * name]
+#jl if drawing
 energies = range(1.5eV, 7.5eV, length=200)
 fig = Figure(size=(1000, 400))
 ax1 = Axis(fig[1,1], title="C₄F₁₀ refractive index", xlabel="Photon energy [eV]", ylabel="n - 1")
@@ -163,6 +168,7 @@ lines!(ax3, energies/eV, quantumEfficiency.(energies))
 #md PNG(fig) #hide
 #nb fig
 #jl display(fig)
+#jl end
 
 # ## Detector, physics and primary generator
 # The detector is `lvRich1Master` placed at z = 1.5 m in a world box of air, as in the LHCb RICH1
@@ -245,8 +251,13 @@ using .RICHGPU
 # skipped. GPUs use single precision: Apple GPUs do not support Float64, and most NVIDIA GPUs are much
 # slower in double precision. On the data-centre GPUs (e.g. A100 or H100) you can run in double
 # precision with the environment variable `RICH_GPU_PRECISION=Float64`.
+#
+# On NVIDIA GPUs, `RICH_INLINE=1` compiles the kernel with all its functions inlined
+# (`always_inline=true`), including the navigation functions of Geom4hep. On a Tesla T4 the kernel is
+# then about 25% faster, but its compilation takes about 1.5 minutes instead of a few seconds.
+inline = get(ENV, "RICH_INLINE", "0") == "1"
 gpu = if @isdefined(CUDA) && CUDA.functional()
-    CUDABackend()
+    CUDABackend(always_inline = inline)
 elseif @isdefined(Metal) && Metal.functional()
     MetalBackend()
 else
@@ -282,7 +293,8 @@ nthreads = parse(Int, get(ENV, "RICH_G4_THREADS", "0"))
 #
 # A GPU needs many photons at once to be efficient: launching a kernel and copying the data costs
 # some tens of microseconds, and an event has only a few hundred photons. In the GPU mode the photons
-# of `batchSize` events are therefore collected in `pending` and offloaded together.
+# of `batchSize` events are therefore collected in `pending` and offloaded together (100 by default,
+# or the environment variable `RICH_BATCH`).
 #
 # For the event display, `recordPaths` makes the application record the points of the primary track
 # and keep the optical photons of the event.
@@ -301,13 +313,14 @@ mutable struct RICHSimData <: G4JLSimulationData
     nGenerated::Int                                ## optical photons generated in the run
     nDetected::Int                                 ## optical photons detected in the run
     offloadTime::Float64                           ## time spent in the propagator
+    gpuTimes::Dict{Symbol, Float64}                ## time of each step of the GPU offload
     recordPaths::Bool                              ## record the event for the display
     primaryPath::Vector{Point3{Float64}}           ## points of the primary track
     eventPhotons::Vector{OpticalPhoton}            ## optical photons of the last event
     RICHSimData(; backend=nothing, batchSize=100) =
         new(:geant4, nothing, nothing, backend, batchSize, CxxPtr{G4ParticleDefinition}(C_NULL),
             CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.,
-            false, Point3{Float64}[], OpticalPhoton[])
+            Dict{Symbol, Float64}(), false, Point3{Float64}[], OpticalPhoton[])
 end
 function Base.merge!(x::RICHSimData, y::RICHSimData)
     x.nEvents += y.nEvents
@@ -315,6 +328,7 @@ function Base.merge!(x::RICHSimData, y::RICHSimData)
     x.nGenerated += y.nGenerated
     x.nDetected += y.nDetected
     x.offloadTime += y.offloadTime
+    mergewith!(+, x.gpuTimes, y.gpuTimes)
     return x
 end
 
@@ -338,6 +352,7 @@ function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRichPMTPhCathode", false)
     data.nEvents, data.nBatches, data.nGenerated, data.nDetected, data.offloadTime = 0, 0, 0, 0, 0.
     empty!(data.pending)
+    empty!(data.gpuTimes)
     return
 end
 
@@ -392,14 +407,23 @@ function propagatePhotons(tracer::OpticalTracer, photons::Vector{OpticalPhoton};
 end
 
 # On the GPU the photons are converted to `PhotonState{T}` (in the precision of the GPU tracer) and
-# offloaded. The time includes the conversion and the copies to and from the GPU.
-function propagatePhotons(backend, tracer::OpticalTracer{T}, photons::Vector{OpticalPhoton}) where T
-    hits = offload(backend, tracer, [PhotonState{T}(p) for p in photons])
-    return count(i -> hits[i].detected && rand() < quantumEfficiency(photons[i].energy), eachindex(photons))
+# offloaded. The time includes the conversion and the copies to and from the GPU. The time of each
+# step is added to `times` (with `lap!`, in [RICHTracerGPU.jl](@ref)): the conversion (`:convert`),
+# the copy to the GPU (`:copyin`), the kernel (`:kernel`), the copy of the results (`:copyout`) and
+# the quantum efficiency (`:qe`).
+function propagatePhotons(backend, tracer::OpticalTracer{T}, photons::Vector{OpticalPhoton}, times) where T
+    t = time_ns()
+    states = [PhotonState{T}(p) for p in photons]
+    lap!(times, :convert, nothing, t)
+    hits = offload(backend, tracer, states; times)
+    t = time_ns()
+    n = count(i -> hits[i].detected && rand() < quantumEfficiency(photons[i].energy), eachindex(photons))
+    lap!(times, :qe, nothing, t)
+    return n
 end
 function flush!(data::RICHSimData)
     isempty(data.pending) && return
-    data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.backend, data.gputracer, data.pending)
+    data.offloadTime += @elapsed data.nDetected += propagatePhotons(data.backend, data.gputracer, data.pending, data.gpuTimes)
     data.nBatches += 1
     empty!(data.pending)
     return
@@ -440,7 +464,7 @@ setall!(app; kwargs...) = foreach(d -> foreach(((k, v),) -> setproperty!(d, k, v
 
 # ## Create the Application
 app = G4JLApplication(; detector = Rich1Detector(worldPV),
-                        simdata = RICHSimData(backend = gpu),
+                        simdata = RICHSimData(backend = gpu, batchSize = parse(Int, get(ENV, "RICH_BATCH", "100"))),
                         generator = RICHGunGenerator(),
                         nthreads = nthreads,
                         physics_type = Rich1Physics,
@@ -518,6 +542,7 @@ end
 # their paths. We draw the pion (red), the paths of the photons computed by the propagator that are
 # detected (blue), and the hits on the photocathodes (yellow). The photons are reflected by a
 # spherical mirror and a flat mirror before reaching the photodetectors at the top or at the bottom.
+#jl if drawing
 gd = app.generator.data
 saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = ["pi+"], 20GeV, 20GeV, 150mrad, 150mrad
@@ -549,6 +574,7 @@ scatter!(s, hits, markersize=6, color=:yellow)
 #md PNG(fig) #hide
 #nb fig
 #jl display(fig)
+#jl end
 
 # ## Geant4 tracking versus offloading
 # We simulate the same number of events in each mode, after a short run to compile the code (the
@@ -574,7 +600,8 @@ for mode in modes
     setall!(app; mode)
     beamOn(app, 10)
     time = @elapsed beamOn(app, nevents)
-    results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime)
+    results[mode] = (time = time, generated = data.nGenerated, detected = data.nDetected, offload = data.offloadTime,
+                     batches = data.nBatches, steps = copy(data.gpuTimes))
     mode == :gpu && @printf "GPU: %d photons in %d batches\n" data.nGenerated data.nBatches
 end
 
@@ -600,6 +627,27 @@ for mode in filter(!=(:nophotons), modes)
     r = results[mode]
     tphotons = r.time - rest
     @printf "%-8s %8.2f %12.2f %9.2f µs %7.1fx %7.1fx\n" mode r.time tphotons 1e6tphotons/r.generated g4.time/r.time g4PerPhoton/(tphotons/r.generated)
+end
+
+# ### Time of each step on the GPU
+# In the GPU mode, the time of each step of the offload is measured, after waiting for the GPU to
+# finish it. The times are summed over the batches and, with several Geant4 threads, over the
+# threads: then they are CPU times of the workers, larger than the wall-clock time of the run, and
+# the time of a step that uses the GPU also includes the time waiting while the GPU works for the
+# other workers. "total in the offload" is the time spent by the workers in the offloads, and
+# "photons (wall clock)" the time spent on the photons in the run, as in the table above. The rest
+# of the total is not in any step (for example the allocation of the vector of results).
+if :gpu in modes
+    r = results[:gpu]
+    @printf "GPU mode: %d photons in %d batches, times summed over %d thread(s)\n" r.generated r.batches max(nthreads, 1)
+    @printf "%-28s %9s %12s %8s\n" "step" "time [s]" "per photon" "share"
+    for (key, label) in (:convert => "conversion of the photons", :copyin => "copy to the GPU", :kernel => "kernel",
+                         :copyout => "copy from the GPU", :qe => "quantum efficiency")
+        t = get(r.steps, key, 0.0)
+        @printf "%-28s %9.2f %9.2f µs %7.1f%%\n" label t 1e6t/r.generated 100t/r.offload
+    end
+    @printf "%-28s %9.2f %9.2f µs\n" "total in the offload" r.offload 1e6r.offload/r.generated
+    @printf "%-28s %9.2f %9.2f µs\n" "photons (wall clock)" r.time - rest 1e6(r.time - rest)/r.generated
 end
 
 # The propagator spends most of its time in the navigation. Most photons are emitted in the C₄F₁₀

@@ -252,7 +252,9 @@ whether it was detected, its last position (on the photodetector if detected) an
 random number generator. The quantum efficiency is not applied. If `path` is a vector, the points of
 the photon (the initial position and the end of each step) are appended to it, for the drawings.
 """
-function trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps::Int32=Int32(1000), path=nothing) where T
+@inline function trace(tr::OpticalTracer{T}, photon::PhotonState{T}, rng; maxsteps::Int32=Int32(1000), path=nothing) where T
+    ## inlined in the GPU kernel: the tracer is then read from the kernel parameters, not from a copy on
+    ## the stack of each thread (as needed to pass it by reference to a function that is not inlined)
     model = tr.model
     p, d, pol = photon.position, photon.direction, photon.polarization
     isnothing(path) || push!(path, p)
