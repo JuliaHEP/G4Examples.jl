@@ -193,7 +193,7 @@ mutable struct RICHSimData <: G4JLSimulationData
     gpuTimes::Dict{Symbol, Float64}                ## time of each step of the GPU offload
     recordPaths::Bool                              ## record the event for the display
     primaryPath::Vector{Point3{Float64}}           ## points of the primary track
-    eventPhotons::Vector{OpticalPhoton}            ## optical photons of the last event
+    eventPhotons::Vector{OpticalPhoton}            ## optical photons of the recorded events
     RICHSimData(; backend=nothing, batchSize=100) =
         new(:geant4, nothing, nothing, backend, batchSize, CxxPtr{G4ParticleDefinition}(C_NULL),
             CxxPtr{G4LogicalVolume}(C_NULL), OpticalPhoton[], OpticalPhoton[], 0, 0, 0, 0, 0.,
@@ -295,7 +295,7 @@ end
 function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.nEvents += 1
-    data.recordPaths && (data.eventPhotons = copy(data.optphotons))
+    data.recordPaths && append!(data.eventPhotons, data.optphotons)
     if data.mode == :gpu
         append!(data.pending, data.optphotons)
         data.nEvents % data.batchSize == 0 && flush!(data)
@@ -375,6 +375,7 @@ gd = app.generator.data
 saved = (gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = ["pi+"], 20GeV, 20GeV, 150mrad, 150mrad
 setall!(app; mode = :offload, recordPaths = true)
+foreach(d -> empty!(d.eventPhotons), app.simdata)
 beamOn(app, 1)
 setall!(app; recordPaths = false)
 gd.particles, gd.pmin, gd.pmax, gd.θmin, gd.θmax = saved
