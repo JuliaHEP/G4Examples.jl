@@ -368,9 +368,9 @@ that its main functions keep on the stack (from the LLVM code). It does not need
 julia --project=. advanced/RICH/RICHKernelInfo.jl
 ```
 
-The kernel time per photon that it reports is measured with the photons of one event, repeated.
-This sample is not representative: it can rank the variants differently from full runs, so
-compare the variants with full runs of `LHCbRich1Offload.jl`.
+The kernel times are measured with the photons of about 1250 events (500 000 photons), simulated
+with the generator of the example. With the photons of a single event, which come from one track,
+the times are not representative and can rank the variants differently from full runs.
 
 ## Simplifications
 

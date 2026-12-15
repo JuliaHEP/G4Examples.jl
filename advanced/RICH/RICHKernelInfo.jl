@@ -2,7 +2,8 @@
 #
 #   julia --project advanced/RICH/RICHKernelInfo.jl
 #
-# Runs LHCbRich1Offload.jl with a few events and no drawings, then, with the photons of one event repeated:
+# Runs LHCbRich1Offload.jl with a few events and no drawings, then simulates enough events to collect
+# 500 000 optical photons (RICH_KERNEL_PHOTONS if larger) and, with these photons:
 #  1. compiles the propagation kernel for several workgroup sizes and prints, for each: registers per
 #     thread, local memory per thread (stack and register spills, which live in slow device memory),
 #     theoretical occupancy, and kernel time per photon;
@@ -42,19 +43,33 @@ attr(a) = CU.attribute(dev, a)
 nsm = attr(CU.DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT)
 @printf "\n%s, compute capability %s, %d SMs, %d registers and %d threads per SM, stack limit %d bytes\n" CU.name(dev) CU.capability(dev) nsm attr(CU.DEVICE_ATTRIBUTE_MAX_REGISTERS_PER_MULTIPROCESSOR) attr(CU.DEVICE_ATTRIBUTE_MAX_THREADS_PER_MULTIPROCESSOR) CU.limit(CU.LIMIT_STACK_SIZE)
 
-if !@isdefined(evt)                                       # the example simulates an event only to draw it
-    setall!(app; mode = :offload, recordPaths = true)
-    while all(d -> isempty(d.eventPhotons), app.simdata)
-        beamOn(app, 1)
-    end
-    setall!(app; recordPaths = false)
-    evt = app.simdata[findlast(d -> !isempty(d.eventPhotons), app.simdata)]
-end
 batches = (5_000, 10_000, 20_000, 50_000, 100_000, 200_000, 500_000)
 nbatch = parse(Int, get(ENV, "RICH_KERNEL_PHOTONS", "200000"))
-photons = [PhotonState{T}(p) for p in evt.eventPhotons]
-photons = repeat(photons, cld(max(nbatch, maximum(batches)), length(photons)))
-@printf "photons of one event (%d photons), repeated, precision %s\n" length(evt.eventPhotons) T
+
+# Sample of photons: the photons of as many events as needed for the largest launch, simulated with the
+# generator of the example (π, K and p between 2 and 100 GeV/c), in the order of the events as in the
+# batches of the example. `recordPaths` makes each worker append the photons of its events to
+# `eventPhotons`. The photons of a single event are not representative: they come from one track, and
+# the time of a photon depends on where it is emitted.
+function samplephotons(nphotons; perevent=400)
+    sample = PhotonState{T}[]
+    nevents = 0
+    setall!(app; mode = :offload, recordPaths = true)
+    while length(sample) < nphotons
+        foreach(d -> empty!(d.eventPhotons), app.simdata)
+        n = max(10, cld(nphotons - length(sample), perevent))
+        beamOn(app, n)
+        nevents += n
+        for d in app.simdata
+            append!(sample, PhotonState{T}(p) for p in d.eventPhotons)
+        end
+    end
+    setall!(app; recordPaths = false)
+    foreach(d -> empty!(d.eventPhotons), app.simdata)
+    return sample, nevents
+end
+tsample = @elapsed photons, nevents = samplephotons(max(nbatch, maximum(batches)))
+@printf "photons of %d events (%d photons, simulated in %.0f s), precision %s\n" nevents length(photons) tsample T
 
 # kernel time per photon for the first `n` photons, launched at once, repeated to measure ≥ 200 000 photons
 function kerneltime(n; workgroupsize=256, backend=gpu)
