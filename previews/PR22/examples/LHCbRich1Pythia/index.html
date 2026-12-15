@@ -92,7 +92,7 @@ end
 construct(det::Rich1Detector)::CxxPtr{G4VPhysicalVolume} = det.world
 Geant4.getConstructor(::Rich1Detector) = construct
 
-rich1 = Rich1Detector(worldPV)</code></pre><pre><code class="nohighlight hljs">Main.var&quot;##142&quot;.Rich1Detector(Geant4.G4PVPlacementAllocated(Ptr{Nothing}(0x00000000252c7b20)))</code></pre><h3 id="Geometry-of-the-mirrors"><a class="docs-heading-anchor" href="#Geometry-of-the-mirrors">Geometry of the mirrors</a><a id="Geometry-of-the-mirrors-1"></a><a class="docs-heading-anchor-permalink" href="#Geometry-of-the-mirrors" title="Permalink"></a></h3><p>The reconstruction needs the centres of curvature and the radii of the spherical and flat mirrors. As in the LHCb RICH1 example, we walk the tree of volumes and accumulate the placement of each volume in the world (<code>R * p + T</code>), and we keep the mirrors with their centre of curvature, their radius and the centre of their surface.</p><pre><code class="language-julia hljs">struct Placement
+rich1 = Rich1Detector(worldPV)</code></pre><pre><code class="nohighlight hljs">Main.var&quot;##142&quot;.Rich1Detector(Geant4.G4PVPlacementAllocated(Ptr{Nothing}(0x00000000352c12a0)))</code></pre><h3 id="Geometry-of-the-mirrors"><a class="docs-heading-anchor" href="#Geometry-of-the-mirrors">Geometry of the mirrors</a><a id="Geometry-of-the-mirrors-1"></a><a class="docs-heading-anchor-permalink" href="#Geometry-of-the-mirrors" title="Permalink"></a></h3><p>The reconstruction needs the centres of curvature and the radii of the spherical and flat mirrors. As in the LHCb RICH1 example, we walk the tree of volumes and accumulate the placement of each volume in the world (<code>R * p + T</code>), and we keep the mirrors with their centre of curvature, their radius and the centre of their surface.</p><pre><code class="language-julia hljs">struct Placement
     name::String
     solid::CxxPtr{G4VSolid}
     R::Mat3{Float64}               ## rotation in the world
@@ -543,16 +543,23 @@ function drawHits(hits, gasTracks)
     end
     return fig
 end
-fig = drawHits(evt.hits, collect(keys(evt.gasPaths)))</code></pre><p><img src="../LHCbRich1Pythia-47.png" alt/></p><h2 id="Run-with-b-b-events"><a class="docs-heading-anchor" href="#Run-with-b-b-events">Run with b b̄ events</a><a id="Run-with-b-b-events-1"></a><a class="docs-heading-anchor-permalink" href="#Run-with-b-b-events" title="Permalink"></a></h2><p>We simulate 100 events (or the number in the environment variable <code>RICH_EVENTS</code>) in the chosen mode. With the photons tracked by Geant4, each event takes about 0.8 s on one thread, most of it in the tracking of the optical photons. The results are in the simulation data of the master thread. The time in the propagator is summed over the threads.</p><pre><code class="language-julia hljs">nevents = parse(Int, get(ENV, &quot;RICH_EVENTS&quot;, &quot;100&quot;))
+fig = drawHits(evt.hits, collect(keys(evt.gasPaths)))</code></pre><p><img src="../LHCbRich1Pythia-47.png" alt/></p><h2 id="Run-with-b-b-events"><a class="docs-heading-anchor" href="#Run-with-b-b-events">Run with b b̄ events</a><a id="Run-with-b-b-events-1"></a><a class="docs-heading-anchor-permalink" href="#Run-with-b-b-events" title="Permalink"></a></h2><p>We simulate 100 events (or the number in the environment variable <code>RICH_EVENTS</code>) in the chosen mode. With the photons tracked by Geant4, each event takes about 0.8 s on one thread, most of it in the tracking of the optical photons. The results are in the simulation data of the master thread.</p><p>The time of the run is a wall-clock time. The time in the propagator is the time spent by each thread in the propagation of its photons, including, on the GPU, the conversion and the copies. With several Geant4 threads it is summed over the threads, so it can be larger than the time of the run: the threads offload at the same time, and while the GPU propagates the photons of one thread the others wait. The time per photon is then not the speed of the GPU.</p><pre><code class="language-julia hljs">nevents = parse(Int, get(ENV, &quot;RICH_EVENTS&quot;, &quot;100&quot;))
 runtime = @elapsed beamOn(app, nevents)
 data = getSIMdata(app)
 @printf &quot;Mode %s: %.1f s for %d events (%.2f s per event), %.0f optical photons per event\n&quot; mode runtime nevents runtime/nevents data.nGenerated/data.nevents
-mode == :geant4 || @printf &quot;Time in the propagator: %.1f s (%.2f µs per photon)\n&quot; data.offloadTime 1e6data.offloadTime/data.nGenerated
+if mode != :geant4
+    perphoton = 1e6data.offloadTime/data.nGenerated
+    if nthreads &gt; 0
+        @printf &quot;Time in the propagator, summed over %d threads: %.1f s (%.1f s per thread, %.2f µs per photon)\n&quot; nthreads data.offloadTime data.offloadTime/nthreads perphoton
+    else
+        @printf &quot;Time in the propagator: %.1f s (%.2f µs per photon)\n&quot; data.offloadTime perphoton
+    end
+end
 
 tracks, photons = data.tracks, data.photons
 own = [p for p in photons if p.own]
-@printf &quot;%d events, %d tracks crossing the gas (%.1f per event), %d track-hit pairs (%d from the own photons of the tracks)\n&quot; data.nevents length(tracks) length(tracks)/data.nevents length(photons) length(own)</code></pre><pre><code class="nohighlight hljs">Mode geant4: 52.1 s for 100 events (0.52 s per event), 12541 optical photons per event
-100 events, 2836 tracks crossing the gas (28.4 per event), 804110 track-hit pairs (58386 from the own photons of the tracks)
+@printf &quot;%d events, %d tracks crossing the gas (%.1f per event), %d track-hit pairs (%d from the own photons of the tracks)\n&quot; data.nevents length(tracks) length(tracks)/data.nevents length(photons) length(own)</code></pre><pre><code class="nohighlight hljs">Mode geant4: 33.4 s for 100 events (0.33 s per event), 12541 optical photons per event
+100 events, 2836 tracks crossing the gas (28.4 per event), 807884 track-hit pairs (58632 from the own photons of the tracks)
 </code></pre><p>The refractive index used in the reconstruction is the one at the mean energy of the detected photons.</p><pre><code class="language-julia hljs">meanEnergy = sum(p.energy for p in own) / length(own)
 const nGas = interpolate(c4f10RIndex, meanEnergy)
 @printf &quot;Mean energy of the detected photons: %.2f eV, n - 1 = %.3e\n&quot; meanEnergy/eV nGas-1</code></pre><pre><code class="nohighlight hljs">Mean energy of the detected photons: 3.90 eV, n - 1 = 1.350e-03
@@ -634,16 +641,16 @@ for (k, p) in enumerate(pπ)
     j = findfirst(==(p), pK)
     @printf &quot;%12.1f %8s %7.1f%%\n&quot; p isnothing(j) ? &quot;-&quot; : @sprintf(&quot;%.1f%%&quot;, 100fK[j]) 100fπ[k]
 end</code></pre><pre><code class="nohighlight hljs">   p [GeV/c]    K → K    π → K
-         2.4    31.4%    12.1%
-         3.6    97.5%     3.4%
-         5.3   100.0%     1.8%
-         7.9    85.7%     0.8%
-        11.6    97.6%     0.0%
-        17.2   100.0%     0.7%
+         2.4    31.4%    10.2%
+         3.6   100.0%     4.3%
+         5.3   100.0%     2.1%
+         7.9    88.6%     0.8%
+        11.6    97.6%     0.5%
+        17.2   100.0%     0.0%
         25.4   100.0%     0.0%
         37.6   100.0%     0.0%
-        55.6   100.0%     0.0%
-        82.2   100.0%     0.0%
+        55.6   100.0%     5.6%
+        82.2    75.0%    20.0%
 </code></pre><p>ΔlnL(K-π) as a function of the momentum for the true pions and kaons, and the fractions above. Above the kaon threshold (9.3 GeV/c) most kaons have a positive ΔlnL and most pions a negative one. Between the pion and the kaon thresholds the kaons are identified by the absence of a ring. At high momenta the angles of the pions and kaons get close and the separation decreases.</p><pre><code class="language-julia hljs">pticks = [2, 5, 10, 20, 50, 100]
 fig = Figure(size=(1200, 500))
 ax1 = Axis(fig[1,1], title=&quot;C₄F₁₀ (ΔlnL clamped to ±100)&quot;, xlabel=&quot;Momentum [GeV/c]&quot;, ylabel=&quot;ΔlnL(K-π)&quot;,
@@ -660,4 +667,4 @@ ax2 = Axis(fig[1,2], title=&quot;ΔlnL(K-π) &gt; 0&quot;, xlabel=&quot;Momentum
 scatterlines!(ax2, pK, fK, color=:green, label=&quot;K → K&quot;)
 scatterlines!(ax2, pπ, fπ, color=:red, label=&quot;π → K&quot;)
 ylims!(ax2, 0, 1)
-axislegend(ax2, position=:rc)</code></pre><p><img src="../LHCbRich1Pythia-61.png" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../LHCbRich1Offload/">« LHCb RICH1 with Offloaded Optical Photons</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 12:34">Tuesday 15 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+axislegend(ax2, position=:rc)</code></pre><p><img src="../LHCbRich1Pythia-61.png" alt/></p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../LHCbRich1Offload/">« LHCb RICH1 with Offloaded Optical Photons</a><a class="docs-footer-nextpage" href="../RICH/">RICH Detector »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Tuesday 15 December 2026 14:13">Tuesday 15 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
