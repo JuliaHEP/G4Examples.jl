@@ -222,24 +222,45 @@ Each event is a pp collision at √s = 13.6 TeV that produces a b b̄ pair (`Har
 - **Reconstruction**: the reconstruction does not know which track emitted each photon. For each
   track it computes the Cherenkov angle of every hit. The photons of the track make a peak, and
   the photons of the other tracks make a background that grows with the angle. The single photon
-  resolution of the peak is 0.78 mrad, the same as with one track per event.
+  resolution of the peak is 0.78 mrad, the same as with one track per event. The reflection point
+  on the spherical mirror is found with the Illinois (false position) method instead of the
+  bisection of `LHCbRich1.lit`, since an event needs about 20 000 angles. The reflection points
+  agree within 10⁻⁸ mm. With this method and constant mirror lists, an event takes 0.33 s instead
+  of 1.2 s in the `geant4` mode.
 - **Particle identification**: for each track and each type (π, K, p), a log-likelihood describes
   the angles of the hits by a Gaussian signal, with a number of photons proportional to sin²θ, and
   a background linear in θ, whose slope is estimated from the hits between 65 and 100 mrad. The
-  example plots ΔlnL(K-π) against the momentum. Between 3 and 50 GeV/c about 90–100% of the kaons
-  have ΔlnL(K-π) > 0 and less than 5% of the pions.
-
+  example plots ΔlnL(K-π) against the momentum, and prints the fractions of kaons and pions with
+  ΔlnL(K-π) > 0. Between 3 and 50 GeV/c about 90–100% of the kaons have ΔlnL(K-π) > 0 and less
+  than 5% of the pions.
 - **Multithreading**: with `RICH_G4_THREADS=n` Geant4 runs on `n` worker threads. Each thread has
   its own PYTHIA8 instance, seeded with the seed of the generator plus the thread ID, and its own
   copy of the simulation data. The copies are merged at the end of the run, with the track indices
   of the photons shifted. With several threads the events change from run to run.
+- **Offloading**: `RICH_MODE` selects who propagates the optical photons: `geant4`, `offload` (the
+  propagator of `RICHTracer.jl` on the CPU, on the thread of the event) or `gpu` (the kernel of
+  `RICHTracerGPU.jl`, with CUDA or Metal). The default is `gpu` if there is a GPU, and `geant4`
+  otherwise. In the offload modes the stacking action keeps the photons and the ID of the track
+  that emitted each one. They are propagated at the end of the event, about 15 000 photons, and
+  the photons that reach a photocathode give hits, with the quantum efficiency, as in the Geant4
+  mode. `RICH_GPU_PRECISION` and `RICH_INLINE` work as in `LHCbRich1Offload.lit`. The event
+  display is always simulated with Geant4.
 
-On the M2, 100 events take about 80 s on one thread (0.8 s per event, mostly the tracking of the
-optical photons) and 23 s on 8 Geant4 threads. Set `RICH_EVENTS` to change the number of events:
+Times on the M2 (Metal), with `RICH_DRAW=0`:
+
+| Geant4 threads | Events | `geant4` | `offload` | `gpu` |
+|---|---|---|---|---|
+| 1 | 20 | 0.33 s/event | 0.34 s/event | 0.23 s/event |
+| 8 | 80 | 0.09 s/event | | 0.06 s/event |
+
+The propagator takes 11 µs per photon on one CPU thread and 3 µs on the M2 GPU. The physics
+results are the same in all the modes. Set `RICH_EVENTS` to change the number of events (100 by
+default), and `RICH_DRAW=0` to run without plots or drawings (for example on a machine without a
+display):
 
 ```sh
 julia --project=. advanced/RICH/LHCbRich1Pythia.jl
-RICH_G4_THREADS=8 RICH_EVENTS=500 julia --project=. advanced/RICH/LHCbRich1Pythia.jl
+RICH_DRAW=0 RICH_MODE=gpu RICH_G4_THREADS=8 RICH_EVENTS=500 julia --project=. advanced/RICH/LHCbRich1Pythia.jl
 ```
 
 ### Offloading the optical photons of the LHCb RICH1

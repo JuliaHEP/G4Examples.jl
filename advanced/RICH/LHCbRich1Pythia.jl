@@ -4,7 +4,16 @@ using Geant4.PhysicalConstants
 import PYTHIA8
 using FHist, GeometryBasics, Printf, Downloads
 using LinearAlgebra: dot, normalize, norm      ## Geant4 also exports `dot`
-using GLMakie
+drawing = get(ENV, "RICH_DRAW", "1") != "0"
+if drawing
+    using GLMakie
+end
+using KernelAbstractions
+if Sys.isapple()
+    using Metal
+else
+    using CUDA
+end
 
 url = "https://raw.githubusercontent.com/JuliaHEP/Geant4.jl/master/docs/src/examples/LHCb_Upgrade_fullLHCb.gdml"
 lhcbfile = joinpath(tempdir(), "LHCb_Upgrade_fullLHCb.gdml")
@@ -26,12 +35,14 @@ rich1file = joinpath(tempdir(), "LHCb_Rich1.gdml")
 write(rich1file, replace(gdml, r"<opticalsurface [^>]*type=\"1\"[^>]*>.*?</opticalsurface>"s =>
                          s -> replace(s, r"\s*<property name=\"(?:REFLECTIVITY|EFFICIENCY)\"[^>]*/>" => "")));
 
-function gdmlmatrix(gdml, element, name, property)
-    m = match(Regex("<$element [^>]*name=\"$(name)[^\"]*\"[^>]*>(.*?)</$element>", "s"), gdml)
-    ref = match(Regex("<property name=\"$(property)\" ref=\"([^\"]*)\""), m[1])[1]
+function matrixTable(gdml, ref)
     mx = match(Regex("<matrix [^>]*name=\"$(ref)\"[^>]*/>"), gdml).match
     values = parse.(Float64, split(match(r"values=\"([^\"]*)\"", mx)[1]))
     return values[1:2:end], values[2:2:end]           ## (energies, values)
+end
+function gdmlmatrix(gdml, element, name, property)
+    m = match(Regex("<$element [^>]*name=\"$(name)[^\"]*\"[^>]*>(.*?)</$element>", "s"), gdml)
+    return matrixTable(gdml, match(Regex("<property name=\"$(property)\" ref=\"([^\"]*)\""), m[1])[1])
 end
 function interpolate((xs, ys), x)
     i = clamp(searchsortedlast(xs, x), 1, length(xs) - 1)
@@ -42,6 +53,34 @@ c4f10RIndex = gdmlmatrix(gdml, "material", "_dd_Materials_RichMaterials_C4F10", 
 const qeTable = ([200., 230., 260., 300., 350., 400., 450., 500., 550., 600., 650.] .* nm,
                  [0.0, 0.20, 0.30, 0.34, 0.35, 0.32, 0.25, 0.15, 0.07, 0.02, 0.0])
 quantumEfficiency(energy) = interpolate(qeTable, h_Planck * c_light / energy)
+
+stripsuffix(name) = replace(name, r"0x[0-9a-f]+$" => "")
+function materialOptics(gdml)
+    optics = Dict{String, Vector{Pair{String, Function}}}()
+    for m in eachmatch(r"<material [^>]*name=\"([^\"]*)\"[^>]*>(.*?)</material>"s, gdml)
+        props = Dict(p[1] => p[2] for p in eachmatch(r"<property name=\"([A-Z]+)\" ref=\"([^\"]*)\"", m[2]))
+        haskey(props, "RINDEX") || continue
+        optics[stripsuffix(m[1])] = [prop => (E -> interpolate(table, E))
+                                     for prop in ("RINDEX", "ABSLENGTH") if haskey(props, prop)
+                                     for table in (matrixTable(gdml, props[prop]),)]
+    end
+    return optics
+end
+function mirrorReflectivities(gdml; pattern=r"Rich1Mirror")
+    lvof = Dict(m[1] => m[2] for m in eachmatch(r"<physvol [^>]*name=\"([^\"]*)\"[^>]*>\s*<volumeref ref=\"([^\"]*)\"", gdml))
+    mirrors = Dict{String, Function}()
+    for m in eachmatch(r"<bordersurface [^>]*surfaceproperty=\"([^\"]*)\"[^>]*>(.*?)</bordersurface>"s, gdml)
+        occursin(pattern, m[1]) || continue
+        surface = match(Regex("<opticalsurface [^>]*name=\"$(m[1])\"[^>]*>(.*?)</opticalsurface>", "s"), gdml)[1]
+        table = matrixTable(gdml, match(r"<property name=\"REFLECTIVITY\" ref=\"([^\"]*)\"", surface)[1])
+        pv = collect(eachmatch(r"<physvolref ref=\"([^\"]*)\"", m[2]))[2][1]
+        mirrors[stripsuffix(lvof[pv])] = E -> interpolate(table, E)
+    end
+    return mirrors
+end
+optics = materialOptics(gdml)
+mirrorOptics = mirrorReflectivities(gdml)
+@printf "%d materials with a refractive index, %d mirrors\n" length(optics) length(mirrorOptics)
 
 parser = G4GDMLParser()
 try
@@ -110,8 +149,8 @@ function SphericalMirror(p::Placement)
 end
 
 mirrors = SphericalMirror.(findPlacements(worldLV, r"Mirror1CarbonFibreInnerLayerQ\d|Mirror2Seg\d+"))
-sphericalMirrors = filter(m -> occursin("Mirror1", m.name), mirrors)
-flatMirrors = filter(m -> occursin("Mirror2", m.name), mirrors)
+const sphericalMirrors = filter(m -> occursin("Mirror1", m.name), mirrors)   ## const: used in every reconstruction
+const flatMirrors = filter(m -> occursin("Mirror2", m.name), mirrors)
 @printf "%d spherical mirrors, %d flat mirrors\n" length(sphericalMirrors) length(flatMirrors)
 
 const displayPattern = r"Mirror1CarbonFibreInnerLayer|Mirror2Seg\d\d|Rich1GQuartzW|Rich1PhDetSupFrame|lvUX851(Cyl|Cone|Win)"
@@ -184,6 +223,28 @@ generator = PythiaGenerator(["Beams:idA = 2212", "Beams:idB = 2212", "Beams:eCM 
                              "HardQCD:hardbbbar = on", "PhaseSpace:pTHatMin = 1.",
                              "ParticleDecays:limitTau0 = on", "ParticleDecays:tau0Max = 10."])
 
+include(joinpath(@__DIR__, "RICHTracer.jl"))
+include(joinpath(@__DIR__, "RICHTracerGPU.jl"))
+using .RICHGPU
+
+inline = get(ENV, "RICH_INLINE", "0") == "1"
+gpu = if @isdefined(CUDA) && CUDA.functional()
+    CUDABackend(always_inline = inline)
+elseif @isdefined(Metal) && Metal.functional()
+    MetalBackend()
+else
+    nothing
+end
+T = get(ENV, "RICH_GPU_PRECISION", "Float32") == "Float64" ? Float64 : Float32
+if T == Float64 && !(@isdefined(CUDA) && gpu isa CUDABackend)
+    @warn "Float64 is only supported on NVIDIA GPUs: using Float32"
+    T = Float32
+end
+mode = Symbol(get(ENV, "RICH_MODE", isnothing(gpu) ? "geant4" : "gpu"))
+mode in (:geant4, :offload, :gpu) || error("unknown RICH_MODE $mode")
+mode == :gpu && isnothing(gpu) && error("RICH_MODE=gpu but there is no GPU")
+@printf "Mode: %s, GPU: %s, precision: %s\n" mode something(gpu, "none") T
+
 struct Hit
     position::Point3{Float64}
     energy::Float64
@@ -215,6 +276,11 @@ struct Photon
 end
 
 mutable struct RICHSimData <: G4JLSimulationData
+    ##---Settings-----------------------------------------------------------------------------------
+    mode::Symbol                                   ## :geant4, :offload or :gpu
+    tracer::Union{Nothing, OpticalTracer}          ## the tracer on the CPU
+    gputracer::Any                                 ## the tracer on the GPU
+    backend::Any                                   ## the KernelAbstractions backend of the GPU
     ##---Cached pointers----------------------------------------------------------------------------
     opticalphoton::CxxPtr{G4ParticleDefinition}
     photocathode::CxxPtr{G4LogicalVolume}
@@ -225,16 +291,23 @@ mutable struct RICHSimData <: G4JLSimulationData
     points::Dict{Int, Vector{Point3{Float64}}}    ## points of each track, when recordPaths is true
     detected::Set{Int}                             ## IDs of the tracks of detected photons
     recordPaths::Bool
+    optphotons::Vector{OpticalPhoton}              ## optical photons of the event, in the offload modes
+    parents::Vector{Int}                           ## ID of the track that emitted each photon
     ##---Run data-----------------------------------------------------------------------------------
     nevents::Int
+    nGenerated::Int                                ## optical photons generated
+    offloadTime::Float64                           ## time spent in the propagator
     tracks::Vector{Track}
     photons::Vector{Photon}
-    RICHSimData() = new(CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL), [],
-                        Hit[], Dict(), Dict(), Set{Int}(), false, 0, Track[], Photon[])
+    RICHSimData(; mode=:geant4, backend=nothing) =
+        new(mode, nothing, nothing, backend, CxxPtr{G4ParticleDefinition}(C_NULL), CxxPtr{G4LogicalVolume}(C_NULL),
+            [], Hit[], Dict(), Dict(), Set{Int}(), false, OpticalPhoton[], Int[], 0, 0, 0., Track[], Photon[])
 end
 function Base.merge!(x::RICHSimData, y::RICHSimData)
     offset = length(x.tracks)
     x.nevents += y.nevents
+    x.nGenerated += y.nGenerated
+    x.offloadTime += y.offloadTime
     append!(x.tracks, y.tracks)
     append!(x.photons, (Photon(p.track + offset, p.θc, p.θtrue, p.energy, p.own) for p in y.photons))
     return x
@@ -250,10 +323,22 @@ function reflectionPoint(E, D, C, R)
         m = normalize(M - C)
         dot(normalize(E - M), m) - dot(normalize(D - M), m)
     end
-    lo, hi = 0., atan(dot(b, ĉ), dot(b, â))
+    lo, hi = 0., atan(dot(b, ĉ), dot(b, â))        ## g(lo) < 0 < g(hi)
+    glo, ghi = g(lo), g(hi)
+    side = 0
     for _ in 1:40
-        mid = (lo + hi) / 2
-        g(mid) < 0 ? (lo = mid) : (hi = mid)
+        mid = (lo * ghi - hi * glo) / (ghi - glo)  ## zero of the line through the two points
+        gmid = g(mid)
+        if gmid < 0
+            lo, glo = mid, gmid
+            side == -1 && (ghi /= 2)               ## the same end moved twice: halve the other one
+            side = -1
+        else
+            hi, ghi = mid, gmid
+            side == 1 && (glo /= 2)
+            side = 1
+        end
+        (abs(gmid) < 1e-14 || hi - lo < 1e-12) && return mirrorpoint(mid)
     end
     return mirrorpoint((lo + hi) / 2)
 end
@@ -290,7 +375,7 @@ function beginrun(run::G4Run, app::G4JLApplication)::Nothing
     data.opticalphoton = FindParticle("opticalphoton")
     data.photocathode = GetVolume(G4LogicalVolumeStore!GetInstance(), prefix * "lvRichPMTPhCathode", false)
     data.gases = [G4Material!GetMaterial("_dd_Materials_RichMaterials_" * name) for name in ("C4F10", "R1RadiatorGas")]
-    data.nevents = 0
+    data.nevents, data.nGenerated, data.offloadTime = 0, 0, 0.
     empty!(data.tracks)
     empty!(data.photons)
     return
@@ -302,7 +387,21 @@ function beginevent(evt::G4Event, app::G4JLApplication)::Nothing
     empty!(data.gasPaths)
     empty!(data.points)
     empty!(data.detected)
+    empty!(data.optphotons)
+    empty!(data.parents)
     return
+end
+
+function stackaction(track::G4Track, app::G4JLApplication)::G4ClassificationOfNewTrack
+    data = getSIMdata(app)
+    GetParticleDefinition(track) == data.opticalphoton || return fUrgent
+    data.nGenerated += 1
+    data.mode == :geant4 && return fUrgent
+    push!(data.optphotons, OpticalPhoton(vector(GetPosition(track)[]), vector(GetMomentumDirection(track)[]),
+                                         vector(GetPolarization(track)[]), GetTotalEnergy(track),
+                                         GetGlobalTime(track), false))
+    push!(data.parents, GetParentID(track))
+    return fKill
 end
 
 function pretrackaction(track::G4Track, app::G4JLApplication)::Nothing
@@ -345,9 +444,32 @@ function stepaction(step::G4Step, app::G4JLApplication)::Nothing
     return
 end
 
+function addHit!(data, i, position)
+    photon = data.optphotons[i]
+    rand() < quantumEfficiency(photon.energy) || return
+    push!(data.hits, Hit(Point3{Float64}(position...), photon.energy, photon.direction, data.parents[i]))
+end
+gpuStates(::OpticalTracer{T}, photons) where T = [PhotonState{T}(p) for p in photons]
+function propagatePhotons!(data::RICHSimData)
+    isempty(data.optphotons) && return
+    data.offloadTime += @elapsed if data.mode == :gpu
+        results = offload(data.backend, data.gputracer, gpuStates(data.gputracer, data.optphotons))
+        for (i, r) in enumerate(results)
+            r.detected && addHit!(data, i, r.position)
+        end
+    else
+        for i in eachindex(data.optphotons)
+            position = propagate(data.tracer, data.optphotons[i])
+            isnothing(position) || addHit!(data, i, position)
+        end
+    end
+    return
+end
+
 function endevent(evt::G4Event, app::G4JLApplication)::Nothing
     data = getSIMdata(app)
     data.nevents += 1
+    data.mode == :geant4 || propagatePhotons!(data)
     for id in sort!(collect(keys(data.gasPaths)))
         path = data.gasPaths[id]
         path.length > minGasLength || continue
@@ -376,11 +498,12 @@ setall!(app; kwargs...) = foreach(d -> foreach(((k, v),) -> setproperty!(d, k, v
 nthreads = parse(Int, get(ENV, "RICH_G4_THREADS", "0"))
 @printf "Geant4 worker threads: %d\n" nthreads
 app = G4JLApplication(; detector = rich1,                             ## detector with parameters
-                        simdata = RICHSimData(),                      ## simulation data structure
+                        simdata = RICHSimData(; mode, backend=gpu),   ## simulation data structure
                         generator = generator,                        ## primary particle generator
                         nthreads = nthreads,                          ## # of threads (0 = no MT)
                         physics_type = Rich1Physics,                  ## what physics list to instantiate
                         stepaction_method = stepaction,               ## step action method
+                        stackaction_method = stackaction,             ## stacking action
                         pretrackaction_method = pretrackaction,       ## pre-tracking action
                         begineventaction_method = beginevent,         ## begin-event action
                         endeventaction_method = endevent,             ## end-event action
@@ -391,12 +514,30 @@ app = G4JLApplication(; detector = rich1,                             ## detecto
 configure(app)
 initialize(app)
 
-setall!(app; recordPaths = true)
+if mode != :geant4
+    exported = exportGDML()
+    present(name) = occursin("name=\"$name\"", read(exported, String))
+    buildTracer(FT) = OpticalTracer{FT}(exported;
+                          optics = filter(p -> present(p.first), optics),
+                          energies = range(1.5eV, 7.5eV, length=241),
+                          mirrors = filter(p -> present(p.first), mirrorOptics),
+                          detectors = [prefix * "lvRichPMTPhCathode"])
+    if mode == :offload
+        setall!(app; tracer = buildTracer(Float64))
+    else
+        setall!(app; gputracer = todevice(gpu, buildTracer(T)))
+        photon = OpticalPhoton(Vec3(0., 0., 1.5m), Vec3(0., 0., 1.), Vec3(1., 0., 0.), 3eV, 0., true)
+        offload(gpu, getSIMdata(app).gputracer, [PhotonState{T}(photon)])
+    end
+end
+
+setall!(app; mode = :geant4, recordPaths = true)
 @time beamOn(app, 1)
-setall!(app; recordPaths = false)
+setall!(app; mode, recordPaths = false)
 evt = app.simdata[findlast(d -> !isempty(d.points), app.simdata)]
 @printf "%d primary charged tracks in the gas, %d hits\n" length(evt.gasPaths) length(evt.hits)
 
+if drawing
 fig = Figure(size=(1000, 900))
 s = LScene(fig[1,1], show_axis=false)
 drawRich1!(s; transparency=true, alpha=0.3)
@@ -409,6 +550,7 @@ for (id, points) in evt.points
 end
 scatter!(s, [h.position for h in evt.hits], markersize=6, color=:yellow)
 display(fig)
+end
 
 function frameLimits(side)
     p = only(p for p in findPlacements(worldLV, r"PhDetSupFrame") if sign(p.T[2]) == side)
@@ -432,12 +574,16 @@ function drawHits(hits, gasTracks)
     end
     return fig
 end
+if drawing
 fig = drawHits(evt.hits, collect(keys(evt.gasPaths)))
 display(fig)
+end
 
 nevents = parse(Int, get(ENV, "RICH_EVENTS", "100"))
-@time beamOn(app, nevents)
+runtime = @elapsed beamOn(app, nevents)
 data = getSIMdata(app)
+@printf "Mode %s: %.1f s for %d events (%.2f s per event), %.0f optical photons per event\n" mode runtime nevents runtime/nevents data.nGenerated/data.nevents
+mode == :geant4 || @printf "Time in the propagator: %.1f s (%.2f µs per photon)\n" data.offloadTime 1e6data.offloadTime/data.nGenerated
 
 tracks, photons = data.tracks, data.photons
 own = [p for p in photons if p.own]
@@ -468,6 +614,7 @@ end
 σθ = core(Δθ[true])[2] * mrad
 @printf "Single photon resolution: %.2f mrad\n" σθ/mrad
 
+if drawing
 fig = Figure(size=(800, 500))
 ax = Axis(fig[1,1], title = @sprintf("Tracks above the threshold (σ = %.2f mrad)", σθ/mrad),
           xlabel="θc(reconstructed) - θc(expected) [mrad]", ylabel="Photons")
@@ -476,6 +623,7 @@ stephist!(ax, Hist1D(Δθ[true]; binedges=edges), label="Photons of the track")
 stephist!(ax, Hist1D(Δθ[false]; binedges=edges), label="Photons of other tracks")
 axislegend(ax, position=:lt)
 display(fig)
+end
 
 const masses = Dict("pi" => 139.57MeV, "kaon" => 493.68MeV, "proton" => 938.27MeV)
 θsat = acos(1/nGas)
@@ -500,23 +648,9 @@ function dllKπ(i)
 end
 
 istype(t, name) = t.particle in (name * "+", name * "-")
-pticks = [2, 5, 10, 20, 50, 100]
-fig = Figure(size=(1200, 500))
-ax1 = Axis(fig[1,1], title="C₄F₁₀ (ΔlnL clamped to ±100)", xlabel="Momentum [GeV/c]", ylabel="ΔlnL(K-π)",
-           xscale=log10, xticks=pticks)
 dll = [dllKπ(i) for i in eachindex(tracks)]
-for (name, colour, label) in (("pi", (:red, 0.3), "π"), ("kaon", (:green, 0.6), "K"))
-    idx = [i for (i, t) in enumerate(tracks) if istype(t, name) && t.momentum > 2GeV]
-    scatter!(ax1, [tracks[i].momentum/GeV for i in idx], clamp.(dll[idx], -100, 100), color=colour,
-             markersize=4, label=label)
-end
-hlines!(ax1, [0], color=:black)
-axislegend(ax1, position=:lb)
-
 pedges = exp.(range(log(2GeV), log(100GeV), length=11))
-ax2 = Axis(fig[1,2], title="ΔlnL(K-π) > 0", xlabel="Momentum [GeV/c]", ylabel="Fraction", xscale=log10,
-           xticks=pticks)
-for (name, colour, label) in (("kaon", :green, "K → K"), ("pi", :red, "π → K"))
+function idFraction(name)
     pc, frac = Float64[], Float64[]
     for k in 1:length(pedges)-1
         idx = [i for (i, t) in enumerate(tracks) if istype(t, name) && pedges[k] <= t.momentum < pedges[k+1]]
@@ -524,8 +658,32 @@ for (name, colour, label) in (("kaon", :green, "K → K"), ("pi", :red, "π → 
         push!(pc, sqrt(pedges[k] * pedges[k+1]) / GeV)
         push!(frac, count(i -> dll[i] > 0, idx) / length(idx))
     end
-    scatterlines!(ax2, pc, frac, color=colour, label=label)
+    return pc, frac
 end
+@printf "%12s %8s %8s\n" "p [GeV/c]" "K → K" "π → K"
+(pK, fK), (pπ, fπ) = idFraction("kaon"), idFraction("pi")
+for (k, p) in enumerate(pπ)
+    j = findfirst(==(p), pK)
+    @printf "%12.1f %8s %7.1f%%\n" p isnothing(j) ? "-" : @sprintf("%.1f%%", 100fK[j]) 100fπ[k]
+end
+
+if drawing
+pticks = [2, 5, 10, 20, 50, 100]
+fig = Figure(size=(1200, 500))
+ax1 = Axis(fig[1,1], title="C₄F₁₀ (ΔlnL clamped to ±100)", xlabel="Momentum [GeV/c]", ylabel="ΔlnL(K-π)",
+           xscale=log10, xticks=pticks)
+for (name, colour, label) in (("pi", (:red, 0.3), "π"), ("kaon", (:green, 0.6), "K"))
+    idx = [i for (i, t) in enumerate(tracks) if istype(t, name) && t.momentum > 2GeV]
+    scatter!(ax1, [tracks[i].momentum/GeV for i in idx], clamp.(dll[idx], -100, 100), color=colour,
+             markersize=4, label=label)
+end
+hlines!(ax1, [0], color=:black)
+axislegend(ax1, position=:lb)
+ax2 = Axis(fig[1,2], title="ΔlnL(K-π) > 0", xlabel="Momentum [GeV/c]", ylabel="Fraction", xscale=log10,
+           xticks=pticks)
+scatterlines!(ax2, pK, fK, color=:green, label="K → K")
+scatterlines!(ax2, pπ, fπ, color=:red, label="π → K")
 ylims!(ax2, 0, 1)
 axislegend(ax2, position=:rc)
 display(fig)
+end
