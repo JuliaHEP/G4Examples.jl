@@ -246,15 +246,26 @@ Each event is a pp collision at √s = 13.6 TeV that produces a b b̄ pair (`Har
   mode. `RICH_GPU_PRECISION` and `RICH_INLINE` work as in `LHCbRich1Offload.lit`. The event
   display is always simulated with Geant4.
 
-Times on the M2 (Metal), with `RICH_DRAW=0`:
+Times per event, with `RICH_DRAW=0`, on the M2 (Metal) and on a Tesla T4 (CUDA, Float32):
 
-| Geant4 threads | Events | `geant4` | `offload` | `gpu` |
-|---|---|---|---|---|
-| 1 | 20 | 0.33 s/event | 0.34 s/event | 0.23 s/event |
-| 8 | 80 | 0.09 s/event | | 0.06 s/event |
+| Machine | Geant4 threads | Events | `geant4` | `offload` | `gpu` |
+|---|---|---|---|---|---|
+| M2 | 1 | 20 | 0.33 s | 0.34 s | 0.23 s |
+| M2 | 8 | 80 | 0.09 s | | 0.06 s |
+| T4 | 1 | 100 | 0.61 s | 0.35 s | 0.24 s (0.23 s with `RICH_INLINE=1`) |
+| T4 | 8 | 500 | 0.11 s | | 0.05 s |
 
-The propagator takes 11 µs per photon on one CPU thread and 3 µs on the M2 GPU. The physics
-results are the same in all the modes. Set `RICH_EVENTS` to change the number of events (100 by
+On one thread the propagator takes 11–12 µs per photon on the CPU, 3.0 µs on the M2 GPU and
+3.6 µs on the T4 (3.2 µs inlined). An event has only about 13 000 photons, too few to fill the
+T4, so the time per photon is higher than in `LHCbRich1Offload.lit`, where the photons of 100 events
+are offloaded together. With the GPU, the propagator takes about 0.05 s of the 0.24 s of an event
+on the T4: most of the time is now in Geant4, for the other particles, and in the reconstruction.
+With several Geant4 threads, the time in the propagator printed by the example is summed over the
+threads, and includes the time a thread waits while the GPU propagates the photons of the others,
+so it can be larger than the time of the run.
+
+The physics results (single photon resolution, number of photons, identification of kaons and
+pions) are the same in all the modes. Set `RICH_EVENTS` to change the number of events (100 by
 default), and `RICH_DRAW=0` to run without plots or drawings (for example on a machine without a
 display):
 

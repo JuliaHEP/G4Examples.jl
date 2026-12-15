@@ -583,7 +583,14 @@ nevents = parse(Int, get(ENV, "RICH_EVENTS", "100"))
 runtime = @elapsed beamOn(app, nevents)
 data = getSIMdata(app)
 @printf "Mode %s: %.1f s for %d events (%.2f s per event), %.0f optical photons per event\n" mode runtime nevents runtime/nevents data.nGenerated/data.nevents
-mode == :geant4 || @printf "Time in the propagator: %.1f s (%.2f µs per photon)\n" data.offloadTime 1e6data.offloadTime/data.nGenerated
+if mode != :geant4
+    perphoton = 1e6data.offloadTime/data.nGenerated
+    if nthreads > 0
+        @printf "Time in the propagator, summed over %d threads: %.1f s (%.1f s per thread, %.2f µs per photon)\n" nthreads data.offloadTime data.offloadTime/nthreads perphoton
+    else
+        @printf "Time in the propagator: %.1f s (%.2f µs per photon)\n" data.offloadTime perphoton
+    end
+end
 
 tracks, photons = data.tracks, data.photons
 own = [p for p in photons if p.own]
