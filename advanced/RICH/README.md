@@ -207,6 +207,41 @@ run takes about 7 s for 1000 events. Reading the GDML file and initializing Gean
 julia --project=. advanced/RICH/LHCbRich1.jl
 ```
 
+### LHCb RICH1 with PYTHIA8 events
+
+`LHCbRich1Pythia.lit` replaces the particle gun of `LHCbRich1.lit` with PYTHIA8 (PYTHIA8.jl).
+Each event is a pp collision at √s = 13.6 TeV that produces a b b̄ pair (`HardQCD:hardbbbar`).
+
+- **Generator**: the final particles within 400 mrad of the beam axis (except the neutrinos) are
+  given to Geant4 at their production vertex, so the decay products of the b hadrons start a few
+  millimetres from the interaction point. Particles with cτ > 10 mm (K⁰s, Λ, ...) are decayed by
+  Geant4. PYTHIA8 has a fixed seed.
+- **Tracks**: the path in the gas of every primary charged track is accumulated in the stepping
+  action. A track that crosses at least 50 cm of gas is reconstructed. There are about 28 such
+  tracks per event, mostly pions, and about 60% of the pions are above the threshold.
+- **Reconstruction**: the reconstruction does not know which track emitted each photon. For each
+  track it computes the Cherenkov angle of every hit. The photons of the track make a peak, and
+  the photons of the other tracks make a background that grows with the angle. The single photon
+  resolution of the peak is 0.78 mrad, the same as with one track per event.
+- **Particle identification**: for each track and each type (π, K, p), a log-likelihood describes
+  the angles of the hits by a Gaussian signal, with a number of photons proportional to sin²θ, and
+  a background linear in θ, whose slope is estimated from the hits between 65 and 100 mrad. The
+  example plots ΔlnL(K-π) against the momentum. Between 3 and 50 GeV/c about 90–100% of the kaons
+  have ΔlnL(K-π) > 0 and less than 5% of the pions.
+
+- **Multithreading**: with `RICH_G4_THREADS=n` Geant4 runs on `n` worker threads. Each thread has
+  its own PYTHIA8 instance, seeded with the seed of the generator plus the thread ID, and its own
+  copy of the simulation data. The copies are merged at the end of the run, with the track indices
+  of the photons shifted. With several threads the events change from run to run.
+
+On the M2, 100 events take about 80 s on one thread (0.8 s per event, mostly the tracking of the
+optical photons) and 23 s on 8 Geant4 threads. Set `RICH_EVENTS` to change the number of events:
+
+```sh
+julia --project=. advanced/RICH/LHCbRich1Pythia.jl
+RICH_G4_THREADS=8 RICH_EVENTS=500 julia --project=. advanced/RICH/LHCbRich1Pythia.jl
+```
+
 ### Offloading the optical photons of the LHCb RICH1
 
 `LHCbRich1Offload.lit` runs the LHCb RICH1 simulation with the optical photons offloaded to the
@@ -399,6 +434,7 @@ compare the variants with full runs of `LHCbRich1Offload.jl`.
 - `Schematic-RICH-detector.png`: schematic of the detector
 - `LHCbRich1.lit`, `LHCbRich1.jl`, `LHCbRich1.ipynb`: the simulation with the real LHCb RICH1 geometry read from GDML
 - `LHCbRich1Offload.lit`, `LHCbRich1Offload.jl`, `LHCbRich1Offload.ipynb`: the LHCb RICH1 simulation with the optical photons offloaded to `RICHTracer.jl`
+- `LHCbRich1Pythia.lit`, `LHCbRich1Pythia.jl`, `LHCbRich1Pythia.ipynb`: the LHCb RICH1 simulation with b b̄ events from PYTHIA8 and particle identification with overlapping rings
 
 After you edit `RICH.lit`, regenerate the script and the notebook:
 
